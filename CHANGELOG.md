@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.14
+
+### Fixed
+
+- **A runbook marked done shows as finished, though a step was left pending** (BUG-026; the owner, 2026-12-01). The server still names the first pending step as the next one after a runbook closes, so the bar under a done runbook said "Next · step 9 of 9", offered **Go to step**, and stopped the progress line short; the step's card kept its **Next** badge and the rail pinned it. A runbook that is done or abandoned now has no next step on the page: the bar says **Runbook Done** (or **Runbook Abandoned**), a done runbook's line runs to the end, and an abandoned runbook's line still stops at the steps that ended. Five of the 96 done runbooks showed this, runbook 151 among them.
+- **The step rail's line counts every ended step** (BUG-026). It ran to the last done step only, so it stopped before skipped, replaced and not-needed steps. It now runs to the last step with nothing left to do, as the bar's line does.
+
 ## 1.4.13
 
 ### Fixed
