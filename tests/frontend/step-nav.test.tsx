@@ -106,8 +106,9 @@ function ended(
       id: 9,
       title: "Long one",
       status,
+      // As the server counts them: a skipped step is in done.
       progress: {
-        done: count("done"),
+        done: count("done") + count("skipped"),
         failed: count("failed"),
         total: steps.length,
         notNeeded: count("not-needed"),
