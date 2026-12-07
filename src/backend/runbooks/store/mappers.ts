@@ -11,6 +11,7 @@ import type { AskSpec, GenerateSpec } from "../../../shared/secret-steps.js";
 import type { StoredRule } from "../../conditions/conditions.js";
 import type { DecisionSpec } from "../../../shared/decisions.js";
 import type { VmSpec } from "../../../shared/vms.js";
+import type { SettingsResult, SettingsSpec } from "../../../shared/settings.js";
 import type { SequenceItem } from "../../../shared/sequence.js";
 import {
   OUTPUT_SOURCES,
@@ -119,6 +120,7 @@ export function toStep(row: Record<string, unknown>): StepRow {
     vm: parseJson<VmSpec | null>(row.vm, null),
     sequence: parseJson<SequenceItem[] | null>(row.sequence, null),
     workdir: (row.workdir as string | null | undefined) || null,
+    settings: parseJson<SettingsSpec | null>(row.settings, null),
     suffix: (row.suffix as string | null | undefined) || null,
     amendsStepId: optNumber(row.amendsStepId),
     amendKind:
@@ -141,7 +143,8 @@ export function toRun(row: Record<string, unknown>): RunRow {
       row.mode === "agent" ||
       row.mode === "outside" ||
       row.mode === "secret" ||
-      row.mode === "decision"
+      row.mode === "decision" ||
+      row.mode === "settings"
         ? null
         : Number(row.hostId),
     note: (row.note as string | null | undefined) ?? null,
@@ -158,6 +161,7 @@ export function toRun(row: Record<string, unknown>): RunRow {
     outputSource: OUTPUT_SOURCES.includes(row.outputSource as OutputSource)
       ? (row.outputSource as OutputSource)
       : null,
+    settings: parseJson<SettingsResult | null>(row.settings, null),
   };
 }
 
@@ -265,6 +269,7 @@ const JSON_COLUMNS = new Set([
   "when",
   "decision",
   "vm",
+  "settings",
   "sequence",
   "generate",
   "ask",

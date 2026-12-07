@@ -12,6 +12,7 @@ import type { Check, CheckResult } from "./checks.js";
 import type { StepCondition, WhenRule } from "./conditions.js";
 import type { DecisionChoice, DecisionSpec } from "./decisions.js";
 import type { VmSpec } from "./vms.js";
+import type { JsonValue, SettingsResult, SettingsSpec } from "./settings.js";
 import type { ResolvedItem, RunItem, SequenceItem } from "./sequence.js";
 import type { AskField, ByHand, GenerateField } from "./secret-steps.js";
 
@@ -50,7 +51,8 @@ export type RunMode =
   | "outside"
   | "secret"
   | "decision"
-  | "vm";
+  | "vm"
+  | "settings";
 export type RunStatus = "running" | "awaiting-output" | "done" | "failed";
 
 /** The agent and task a runbook belongs to (1.4.0), as the agent set it. */
@@ -198,6 +200,11 @@ export interface RunRecord {
    * pasted output, and for runs from before.
    */
   outputSource: OutputSource | null;
+  /**
+   * 1.4.15: a settings step's request, the values before and after, and
+   * how it went; null on any other run.
+   */
+  settings: SettingsResult | null;
   /**
    * 1.4.10: a sequence step's run has one record per item, in order;
    * absent on any other run. The run's stdout and stderr are the items'
@@ -415,6 +422,24 @@ export interface Step extends AmendmentView {
    * not there); null when it may. The card asks HAW for the rest.
    */
   vmProblem: string | null;
+  /** 1.4.15: a settings step's plugin, scope and values; null otherwise. */
+  settings: SettingsSpec | null;
+  /**
+   * 1.4.15: the values with the runbook's values filled in, as Apply
+   * writes them; null on any other step. A name with no value stays as
+   * written and is in `missing`.
+   */
+  resolvedSettings: Record<string, JsonValue> | null;
+  /**
+   * 1.4.15: what the person approves when they press Apply: the plugin,
+   * the scope and the filled values. Null while a value is missing.
+   */
+  settingsHash: string | null;
+  /**
+   * 1.4.15: why Apply is refused before core is asked: a value of a step
+   * hidden from agents, or a secret's name; null when it may apply.
+   */
+  settingsProblem: string | null;
   /** Each time a person sent it to the agent, newest first (1.4.0). */
   sent: SentToAgent[];
   revision: number;
@@ -560,6 +585,11 @@ export type ConflictBody = { error: string } & (
   | NotNeededConflict
   | ForceConflict
 );
+
+/** 1.4.15: what opening a settings step's run answers. */
+export interface SettingsOpened {
+  run: Run;
+}
 
 /** 1.4.7: what a VM step's button answers. */
 export interface VmPressed {

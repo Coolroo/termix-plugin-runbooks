@@ -285,7 +285,7 @@ export function RunbookDetail({
                 <StepCard
                   key={item.step.id}
                   nav={item}
-                  isNext={item.step.id === runbook.nextStepId}
+                  isNext={item.index === navSteps.nextIndex}
                   runbookOpen={open}
                   busy={busy}
                   actions={actions}

@@ -26,10 +26,28 @@ import {
   runDetails,
   usePromptRequest,
 } from "./prompts";
-import type { Flags, RunbookKit } from "./use-runbook";
-import type { Run, Runbook, Step, VmPressed } from "../api-types";
+import type { AskedConflict, Flags, RunbookKit } from "./use-runbook";
+import type {
+  Run,
+  Runbook,
+  SettingsOpened,
+  Step,
+  VmPressed,
+} from "../api-types";
 import { vmButtonKey } from "../vms/VmStepBody";
 import { consoleOpener, vmDetails } from "../vms/vm-prompts";
+import { coreSettings, type CoreWrite } from "../settings/core-settings";
+import { settingsDetails } from "../settings/settings-prompts";
+import {
+  hiddenKeysOf,
+  maskKeys,
+  pickKeys,
+  SETTINGS_CHANGED_EVENT,
+  type CoreRead,
+} from "../../shared/settings";
+
+/** Core's Plugins screen: a singleton tab of the shell. */
+const PLUGINS_TAB = "plugins";
 
 export function useStepActions(
   app: TermixApp,
@@ -150,6 +168,65 @@ export function useStepActions(
       },
       flags,
     );
+
+  /** Asks about a repeat, a wait, the order or a rule before a start. */
+  const startQuestion =
+    (step: Step, repeatTitle: string) => (conflict: AskedConflict) => {
+      switch (conflict.code) {
+        case "repeat": {
+          const repeat = conflict.repeat;
+          if (!repeat) return null;
+          return confirm({
+            title: t(repeat.sameStep ? "repeat.titleStep" : repeatTitle),
+            description: repeatDetails(t, repeat, step),
+            confirmLabel: t("repeat.again"),
+            destructive: false,
+          });
+        }
+        case "wait":
+          return askEarly(
+            step,
+            conflict.remainingSeconds * 1000,
+            false,
+            conflict.reason ?? "",
+          );
+        case "order":
+          return confirm({
+            title: t("order.title"),
+            description: t("order.hint", {
+              steps: blockingText(conflict.blocking),
+            }),
+            confirmLabel: t("order.anyway"),
+            destructive: false,
+          });
+        case "not-needed":
+          return askNotNeeded(conflict);
+        default:
+          return null;
+      }
+    };
+
+  /**
+   * Opens a settings step's run (1.4.15) for the request the card showed,
+   * asking what the server asks. Resolves the run, or null.
+   */
+  const openSettings = async (step: Step, extra: Record<string, unknown>) =>
+    (
+      await sendAsking(
+        async (flags) =>
+          (
+            await api.post<SettingsOpened>(`/steps/${step.id}/settings`, {
+              revision: step.revision,
+              settingsHash: step.settingsHash,
+              ...extra,
+              ...flags,
+            })
+          ).data,
+        { question: startQuestion(step, "settingsStep.repeatTitle") },
+      )
+    )?.run ?? null;
+
+  const core = coreSettings(app.fetch);
 
   const secretAttempt = useSecretAttempt(kit);
   const openConsole = consoleOpener(app, t);
@@ -389,6 +466,92 @@ export function useStepActions(
 
     vmEnd: (step, outcome) =>
       postRunbook(`/steps/${step.id}/vm/end`, { outcome }),
+
+    settingsRead: (step) =>
+      core.read(step.settings!.plugin, step.settings!.scope),
+
+    settingsApply: (step, read: CoreRead) =>
+      void withBusy(async () => {
+        const spec = step.settings!;
+        const values = step.resolvedSettings!;
+        const keys = Object.keys(values);
+        // Secret or custom fields: their values are never sent to Runbooks.
+        const hiddenKeys = hiddenKeysOf(values, read);
+        const ok = await confirm({
+          title: t("settingsStep.confirmTitle", {
+            name: read.plugin?.name ?? spec.plugin,
+          }),
+          description: settingsDetails(t, step, read),
+          confirmLabel: t("settingsStep.apply"),
+          destructive: false,
+        });
+        if (!ok) return;
+        const run = await openSettings(step, {
+          before: maskKeys(pickKeys(read.values, keys), hiddenKeys),
+          ...(hiddenKeys.length ? { hiddenKeys } : {}),
+        });
+        if (!run) {
+          await load();
+          return;
+        }
+        // The write, with the person's own session, at the click.
+        let answer: CoreWrite | null = null;
+        try {
+          answer = await core.write(spec.plugin, spec.scope, values);
+        } catch {
+          answer = null;
+        }
+        const done = answer?.status === 200;
+        if (done) {
+          // As core's own screen does: open settings views and the
+          // plugin's onSettingsChanged read again.
+          window.dispatchEvent(
+            new CustomEvent(SETTINGS_CHANGED_EVENT, {
+              detail: { pluginId: spec.plugin, scope: spec.scope },
+            }),
+          );
+        }
+        await postAndShow(`/steps/${step.id}/settings/end`, {
+          runId: run.id,
+          outcome: done ? "done" : "failed",
+          status: answer?.status ?? null,
+          after: done
+            ? maskKeys(pickKeys(answer!.values, keys), hiddenKeys)
+            : null,
+          errors: answer?.errors ?? null,
+          error: !answer
+            ? t("settingsStep.noAnswer")
+            : done
+              ? null
+              : answer.status === 403
+                ? t("settingsStep.role")
+                : `HTTP ${answer.status}${answer.error ? `: ${answer.error}` : ""}`,
+        });
+        if (done) toast.success(t("settingsStep.applied"));
+        else toast.error(t("settingsStep.notApplied"));
+      }),
+
+    settingsByHand: (step) =>
+      void withBusy(async () => {
+        const ok = await confirm({
+          title: t("settingsStep.byHand.confirmTitle"),
+          description: t("settingsStep.byHand.confirmHint"),
+          confirmLabel: t("settingsStep.byHand.done"),
+          destructive: false,
+        });
+        if (!ok) return;
+        await openSettings(step, { manual: true });
+        await load();
+      }),
+
+    settingsEnd: (step, run, outcome, after) =>
+      postRunbook(`/steps/${step.id}/settings/end`, {
+        runId: run.id,
+        outcome,
+        after,
+      }),
+
+    openPlugins: () => app.tabs.openSingletonTab(PLUGINS_TAB),
 
     sendToAgent: (step) =>
       void withBusy(async () => {

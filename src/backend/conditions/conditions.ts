@@ -340,10 +340,14 @@ function checkedRun(run: RunRow): CheckedRun {
     stdout: null,
     stderr: null,
     // An agent's step keeps what the agent handed in as stdout, a
-    // decision the chosen ids, one per line, and a VM step (1.4.7) the
-    // VM's details and the summary line.
+    // decision the chosen ids, one per line, a VM step (1.4.7) the VM's
+    // details and the summary line, and a settings step (1.4.15) one line
+    // per key.
     pastedOutput:
-      run.mode === "agent" || run.mode === "decision" || run.mode === "vm"
+      run.mode === "agent" ||
+      run.mode === "decision" ||
+      run.mode === "vm" ||
+      run.mode === "settings"
         ? run.stdout
         : run.pastedOutput,
   };

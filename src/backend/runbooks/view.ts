@@ -58,6 +58,7 @@ import {
   type StepCondition,
 } from "../conditions/conditions.js";
 import type { PatternBudget } from "../values/values.js";
+import { blockedNames, resolveSettings } from "../settings/settings.js";
 
 export interface RunbookBundle {
   runbook: RunbookRow;
@@ -376,6 +377,10 @@ export function personView(
   const notNeeded = notNeededIds(bundle.conditions);
   const next = nextStep(steps, notNeeded);
   const states = secretStates(bundle);
+  // 1.4.15: what settings steps may not read, worked out once.
+  const blocked = steps.some((step) => step.settings)
+    ? blockedNames(bundle)
+    : null;
   const stdinView = (step: StepRow, source: StdinSource): StdinView => {
     const found = stdinText(source, step, steps, runsByStep, values);
     if (!found) {
@@ -423,6 +428,11 @@ export function personView(
           : resolveStep(step, values, source);
       // A VM step (1.4.7) has no command; its checks take values.
       const vmChecks = step.vm ? fillChecks(step.checks, values) : null;
+      // 1.4.15: a settings step's values as Apply writes them.
+      const settings =
+        step.settings && blocked
+          ? resolveSettings(step, bundle, blocked)
+          : null;
       return {
         ...step,
         ...amendmentView(step, steps),
@@ -446,12 +456,15 @@ export function personView(
         commandHash: resolved.hash,
         // 1.4.10: a sequence's items as one Run runs them.
         resolvedSequence: resolved.items,
-        missing: vmChecks?.missing ?? resolved.missing,
+        missing: settings?.missing ?? vmChecks?.missing ?? resolved.missing,
         resolvedChecks: vmChecks?.checks ?? resolved.checks,
         // 1.4.7: a VM step's host, and why it cannot run without asking HAW.
         vmHostName: step.vm ? hostName(step.vm.host) : null,
         vmProblem:
           step.vm && !options.vmsAvailable ? (options.noVms ?? "no HAW") : null,
+        resolvedSettings: settings?.values ?? null,
+        settingsHash: settings?.hash ?? null,
+        settingsProblem: settings?.problem ?? null,
         // 1.4.3: values in the step's text, as in its command.
         ...resolveText(step, values),
         wait: waitState(step, steps, runsByStep, notNeeded),

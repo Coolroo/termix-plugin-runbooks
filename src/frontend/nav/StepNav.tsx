@@ -227,7 +227,8 @@ export interface NavSteps {
 /**
  * The runbook's steps, worked out once per render for the whole page.
  * With `hideNotNeeded` (1.4.6), the steps not needed are left out of the
- * cards, the rail and the bar.
+ * cards, the rail and the bar. A runbook that is done or abandoned has no
+ * next step (1.4.14), though a step was left pending when it closed.
  */
 export function useNavSteps(
   runbook: Runbook | null,
@@ -235,11 +236,12 @@ export function useNavSteps(
 ): NavSteps {
   const colorFor = useColorFor();
   if (!runbook) return { steps: [], nextIndex: -1 };
+  const nextId = runbook.status === "open" ? runbook.nextStepId : null;
   const all = runbook.steps.map((step, index): NavStep => {
     const kindRunbook = kindRunbookOf(runbook, index);
     const kind = kindOf(step, kindRunbook);
     const color = colorFor(kind.id);
-    const state = cardState(step, step.id === runbook.nextStepId);
+    const state = cardState(step, step.id === nextId);
     return {
       step,
       index,
@@ -257,10 +259,19 @@ export function useNavSteps(
         .filter((item) => !item.step.condition?.notNeeded)
         .map((item, index) => ({ ...item, index }))
     : all;
-  const nextIndex = steps.findIndex(
-    (item) => item.step.id === runbook.nextStepId,
-  );
+  const nextIndex =
+    nextId === null ? -1 : steps.findIndex((item) => item.step.id === nextId);
   return { steps, nextIndex };
+}
+
+/** Nothing is left to do on the step: done, skipped, replaced or not needed. */
+function ended(step: Step): boolean {
+  return (
+    step.status === "done" ||
+    step.status === "skipped" ||
+    step.status === "replaced" ||
+    Boolean(step.condition?.notNeeded)
+  );
 }
 
 function Chevron({ up }: { up: boolean }) {
@@ -387,9 +398,10 @@ export function StepRail({
   const boxFirst = view ? Math.max(view.first, start) : -1;
   const boxLast = view ? Math.min(view.last, end - 1) : -1;
   const box = boxFirst >= 0 && boxLast >= boxFirst;
-  // The progress line runs to the last done step in the window.
-  const lastDone = shown.reduce(
-    (found, item, offset) => (item.step.status === "done" ? offset : found),
+  // The progress line runs to the last ended step in the window (1.4.14:
+  // skipped, replaced and not needed steps count, as in the bar).
+  const lastEnded = shown.reduce(
+    (found, item, offset) => (ended(item.step) ? offset : found),
     -1,
   );
   const jump = (offset: number) => {
@@ -425,14 +437,14 @@ export function StepRail({
             height: Math.max(0, (shown.length - 1) * RAIL_ROW),
           }}
         />
-        {lastDone > 0 && (
+        {lastEnded > 0 && (
           <span
             aria-hidden="true"
             data-rail-progress
             className="absolute left-1/2 w-0.5 -translate-x-1/2"
             style={{
               top: RAIL_ROW / 2,
-              height: lastDone * RAIL_ROW,
+              height: lastEnded * RAIL_ROW,
               background:
                 "color-mix(in oklab, var(--foreground) 30%, transparent)",
             }}

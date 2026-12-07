@@ -17,7 +17,11 @@ import {
   parseValues,
   type AuthorStep,
 } from "../../runbooks/parse.js";
-import { secretReadsProblem } from "../../secrets/secret-view.js";
+import { secretReadsProblem, secretSpec } from "../../secrets/secret-view.js";
+import {
+  settingsReadProblem,
+  type SettingsSpec,
+} from "../../../shared/settings.js";
 import {
   newCapturedRead,
   type CapturingStep,
@@ -129,6 +133,7 @@ export function toStored(
         (other.suffix ?? null) === ref.suffix,
     )?.id ?? null;
   checkAgentChecks(step, hiddenValues, label);
+  checkSettingsHidden(step, hiddenValues, label);
   try {
     return {
       ...step,
@@ -195,6 +200,20 @@ export function checkAgentChecks(
   }
 }
 
+/**
+ * A settings step's values may not use a value of a step hidden from
+ * agents (1.4.15): Apply writes it where an agent may read it back.
+ */
+export function checkSettingsHidden(
+  step: { settings?: SettingsSpec | null },
+  hiddenValues: ReadonlySet<string>,
+  label: string,
+): void {
+  if (!step.settings) return;
+  const problem = settingsReadProblem(step.settings, hiddenValues, new Set());
+  if (problem) throw new InputError(`${label}${problem}`);
+}
+
 /** A step whose when rule names `stepId`, if any (1.4.6). */
 function ruleReader(steps: StepRow[], stepId: number): StepRow | undefined {
   return steps.find((s) => ruleStepIds(s.when).includes(stepId));
@@ -248,13 +267,38 @@ export function recheckReaders(
   }
 }
 
-/** A secret read by name needs an earlier step that captures it. */
+/**
+ * A secret read by name needs an earlier step that captures it, and a
+ * settings step's values never name a secret (1.4.15).
+ */
 export function checkSecretReads(
-  steps: Parameters<typeof secretReadsProblem>[0],
+  steps: Array<
+    Parameters<typeof secretReadsProblem>[0][number] & {
+      settings?: SettingsSpec | null;
+    }
+  >,
   status = 400,
 ): void {
-  const problem = secretReadsProblem(steps);
+  const problem = secretReadsProblem(steps) ?? settingsSecretsProblem(steps);
   if (problem) throw new InputError(problem, status);
+}
+
+/** A settings step whose values name a secret of the runbook, if any. */
+function settingsSecretsProblem(
+  steps: Parameters<typeof checkSecretReads>[0],
+): string | null {
+  const secrets = new Set(
+    steps.flatMap((step) => [
+      ...step.secretCaptures.map((capture) => capture.name),
+      ...(secretSpec(step) ? [secretSpec(step)!.name] : []),
+    ]),
+  );
+  for (const step of steps) {
+    if (!step.settings) continue;
+    const problem = settingsReadProblem(step.settings, new Set(), secrets);
+    if (problem) return `step ${stepLabel(step)}: ${problem}`;
+  }
+  return null;
 }
 
 /**
@@ -583,6 +627,7 @@ export function createAuthoring(
       vm: patch.vm !== undefined ? patch.vm : step.vm,
       sequence: patch.sequence !== undefined ? patch.sequence : step.sequence,
       workdir: patch.workdir !== undefined ? patch.workdir : step.workdir,
+      settings: patch.settings !== undefined ? patch.settings : step.settings,
     });
     await checkHosts(caller, [patch]);
     checkPlatforms(caller, [
@@ -601,6 +646,8 @@ export function createAuthoring(
               generate:
                 patch.generate !== undefined ? patch.generate : other.generate,
               ask: patch.ask !== undefined ? patch.ask : other.ask,
+              settings:
+                patch.settings !== undefined ? patch.settings : other.settings,
             }
           : other,
       ),
@@ -645,6 +692,9 @@ export function createAuthoring(
         hiddenValueNames(all),
         "",
       );
+    }
+    if (patch.settings) {
+      checkSettingsHidden(patch, hiddenValueNames(all), "");
     }
     if (stdin !== undefined || when !== undefined) {
       const done = toStored(

@@ -88,6 +88,7 @@ Every change answers with the whole runbook, as `GET /runbooks/{id}` does. Error
 | `interactive`              | boolean         | Run opens a terminal (pty), for sudo, ssh and other prompts (1.4.6). See [Typed input](#typed-input).               |
 | `sequence`                 | array or null   | Items one Run runs in order, instead of `command` (1.4.10). See [Sequences](#sequences).                            |
 | `workdir`                  | string or null  | An absolute folder the command, or each run item, starts in (1.4.10). See [Sequences](#sequences).                  |
+| `settings`                 | object or null  | A settings step: values a person applies to a plugin's settings (1.4.15). See [Settings steps](#settings-steps).    |
 
 A step that has run is history: changing it, removing it, or putting a step before it is refused with 409. Amend it instead (see [Amendments](#amendments)).
 
@@ -839,6 +840,38 @@ When a step is "start the build VM" or "shut down the test VM", give the person 
 - 404 for a host the token may not use or HAW does not manage. 409 (`code: "no-vm-copy"`) when the copy cannot say: HAW was not installed, did not let Runbooks act for people, or the person who saved the hosts had no HAW role (the error says which), HAW could not list that host's VMs then, or the token's hosts were saved before 1.4.7.
 - A VM step's `host` must be one of the token's hosts (400), and, when the copy can say, one HAW manages (400). A VM name is checked when the person opens the step.
 - `hideOutputFromAgents` works on a VM step: agents then read `[hidden by owner]` for its output and for each of its values. Its `state` value is not masked in other steps' text; a step that reads it is hidden instead (see "Values and placeholders").
+
+### Settings steps
+
+When a step is "turn this setting on" or "add this path to a plugin's allow list", give the person a **settings step** (1.4.15) instead of "open Plugins and change X". The card shows each key's value now and the value you ask for, and one **Apply** button. When the person presses it, their own browser writes exactly those values to the plugin's settings in Termix, with their own session and Termix role, as Termix's Plugins screen would. Nothing is granted to you or to Runbooks: the write happens only in that person's browser, at the click.
+
+```json
+{
+  "title": "Allow the app path for beszel-agent",
+  "body": "The agent reads its token from this path.",
+  "settings": {
+    "plugin": "openbao-secrets",
+    "scope": "admin",
+    "values": { "allowedAppPaths": "paseo/apps/{{app}}/wyatt-pc" }
+  }
+}
+```
+
+| Field    | What it is                                                                                                                                                                                                                       |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `plugin` | An installed plugin's id: `a-z`, `0-9` and `-`, up to 64 characters, not starting with `-`. `runbooks` is this plugin: the card then says "This changes Runbooks itself"                                                         |
+| `scope`  | `admin` (the default): the install-wide settings, which need the person's Termix role to manage plugins (`admin.plugins.manage`). `user`: the settings of the person who presses Apply                                           |
+| `values` | 1 to 50 keys (a letter, then up to 63 of `a-z`, `A-Z`, `0-9`, `_`, `.`, `-`), each to a JSON value (string, number, boolean, array, object or `null`), as the plugin's manifest declares the field. At most 16 KB as JSON in all |
+
+- Strings in `values` (also inside arrays and objects) may use `{{name}}`, filled as plain text, as in a command. **Apply** waits, off, until every named value is set. A value of a step hidden from agents, or a secret's name, is refused (400) when you write the step, and **Apply** is refused (400 `hidden-value`) when a step it reads was hidden later.
+- A settings step has no `hostId`, `command`, `where`, `captures`, `secretCaptures`, `checks`, `stdin`, `sequence`, `workdir`, `vm`, `decision`, `generate`, `ask`, `interactive`, `timeoutMs` or `runIn`, and it is always a person's: `owner: "agent"` is refused (400). `when`, the wait timer, `hideOutputFromAgents` and amendments work as on any step. Host settings and Termix's own settings cannot be changed from a step.
+- The card reads the plugin and its fields from Termix with the person's session. It refuses, with Apply off, a plugin that is not installed, a person whose role cannot read the plugin's settings, a key the plugin does not declare for the scope, and a field of type `secret` or `custom` (a custom field can hold a secret, as Runbooks' own `notifySecret` does): those are set in the plugin's own settings screen. The person can **Skip** the step or mark it failed, and you amend it.
+- The usual questions apply before the write: the revision, the request the person saw (the plugin, the scope and the filled values; a change gives 409 `stale`), the order, the wait timer, the `when` rule, and a repeat (the step ran before, or the same request ran in the last 24 hours).
+- Its run is in mode `settings`, with `settings: { plugin, scope, keys, asked, before, after, errors, status, manual }`: the values asked, the requested keys' values before (as the person's browser read them) and after (as Termix answered the write), Termix's words for each key it refused, and its HTTP status. Its `stdout` is one line per key, such as `openbao-secrets admin allowedAppPaths: "a" -> "a,b"`; `when` output rules read it. The step is done when Termix took the values, and failed when it refused them (the person can try again). A 403 says "Your Termix role cannot change this plugin's settings (admin.plugins.manage)."
+- When the page cannot reach Termix's settings with the person's session (no answer, a frame), the card says **Set these by hand**: the same values, a button that opens Termix's Plugins screen, and **I set them**, which ends the step done with `manual: true`, no `before` and no `after`, and lines such as `openbao-secrets admin allowedAppPaths: set by hand to "a,b"`.
+- A key of a `secret` or `custom` field (as the person's browser read the plugin's fields; Apply is off for those) never has its value kept: `asked`, `before` and `after` hold `"[secret field]"`, the run's `settings.hiddenKeys` names it, and its line says only `[secret field] set` or `not set`.
+- The run is what the person's browser reported. Termix's own audit log has the write as `update_plugin_settings`, with the keys only.
+- `hideOutputFromAgents` works on a settings step: agents then read `[hidden by owner]` for its output, and its run's `settings` keeps the plugin, scope, keys and status with no values.
 
 ### Run or Send to terminal
 

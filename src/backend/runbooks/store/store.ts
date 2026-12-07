@@ -91,7 +91,8 @@ type RunDefaults =
   | "error"
   | "inputs"
   | "errorParts"
-  | "outputSource";
+  | "outputSource"
+  | "settings";
 
 export async function createStore(db: PluginDatabase) {
   const runbooks: Table = await db.define(runbooksDef);
@@ -324,6 +325,7 @@ export async function createStore(db: PluginDatabase) {
       vm: step.vm ? JSON.stringify(step.vm) : null,
       sequence: step.sequence ? JSON.stringify(step.sequence) : null,
       workdir: step.workdir ?? null,
+      settings: step.settings ? JSON.stringify(step.settings) : null,
       endedAt: null,
       revision: 1,
       createdAt: at,
@@ -449,6 +451,7 @@ export async function createStore(db: PluginDatabase) {
       checks: input.checks ? JSON.stringify(input.checks) : null,
       stdin: input.stdin ? JSON.stringify(input.stdin) : null,
       secrets: input.secrets ? JSON.stringify(input.secrets) : null,
+      settings: input.settings ? JSON.stringify(input.settings) : null,
     });
   }
 

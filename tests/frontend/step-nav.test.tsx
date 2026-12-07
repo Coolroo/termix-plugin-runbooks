@@ -106,8 +106,9 @@ function ended(
       id: 9,
       title: "Long one",
       status,
+      // As the server counts them: a skipped step is in done.
       progress: {
-        done: count("done"),
+        done: count("done") + count("skipped"),
         failed: count("failed"),
         total: steps.length,
         notNeeded: count("not-needed"),
@@ -509,6 +510,65 @@ describe("the rail and the bar", () => {
   it("stops the line at the ended steps of an abandoned runbook", async () => {
     await open(server(5, 2, "abandoned"));
     expect(line()).toBe("40%");
+  });
+
+  it("shows a runbook marked done as finished, with a step left pending", async () => {
+    // Runbook 151: Finish (step 9) was never ticked; the server still
+    // names it as the next step.
+    layout(900);
+    Element.prototype.scrollIntoView = vi.fn();
+    await open(
+      ended(
+        [
+          "done",
+          "done",
+          "not-needed",
+          "done",
+          "done",
+          "done",
+          "done",
+          "failed",
+          "pending",
+        ],
+        "done",
+      ),
+    );
+    expect(bar().getAttribute("data-next-bar")).toBe("none");
+    expect(bar().querySelector("[data-bar-caption]")!.textContent).toBe(
+      "Runbook Done",
+    );
+    expect(bar().querySelector("[data-bar-item='go-to-step']")).toBeNull();
+    expect(line()).toBe("100%");
+    expect(card(9).hasAttribute("aria-current")).toBe(false);
+    const dot = await vi.waitFor(
+      () => rail().querySelector("[data-rail-step='9']") as HTMLElement,
+    );
+    expect(dot.getAttribute("data-state")).toBe("pending");
+    expect(rail().querySelector("[data-rail-pinned]")).toBeNull();
+  });
+
+  it("names no next step for an abandoned runbook with steps left", async () => {
+    await open(
+      ended(["done", "done", "pending", "pending", "pending"], "abandoned"),
+    );
+    expect(bar().getAttribute("data-next-bar")).toBe("none");
+    expect(bar().querySelector("[data-bar-caption]")!.textContent).toBe(
+      "Runbook Abandoned",
+    );
+    expect(line()).toBe("40%");
+  });
+
+  it("runs the rail's line to the last ended step", async () => {
+    layout(900);
+    Element.prototype.scrollIntoView = vi.fn();
+    await open(
+      ended(["done", "done", "not-needed", "skipped", "pending", "pending"]),
+    );
+    const progress = await vi.waitFor(
+      () => rail().querySelector("[data-rail-progress]") as HTMLElement,
+    );
+    // Step 4 (skipped) is the last ended one: three rows below step 1.
+    expect(progress.style.height).toBe("96px");
   });
 });
 

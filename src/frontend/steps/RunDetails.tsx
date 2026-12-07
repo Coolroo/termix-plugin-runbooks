@@ -157,8 +157,12 @@ export function RunDetails({
 } & InputProps) {
   const items = run.items ?? null;
   const { t } = useTranslation();
+  // A VM console and a settings step (1.4.15) end with their own buttons.
   const awaiting =
-    !!onComplete && run.status === "awaiting-output" && run.mode !== "vm";
+    !!onComplete &&
+    run.status === "awaiting-output" &&
+    run.mode !== "vm" &&
+    run.mode !== "settings";
   const box = useCapturedOutput(run.id, awaiting && run.mode === "terminal");
   const pasted = box.text;
   const [exitCode, setExitCode] = useState("");
@@ -207,7 +211,8 @@ export function RunDetails({
         run.mode !== "agent" &&
         run.mode !== "secret" &&
         run.mode !== "decision" &&
-        run.mode !== "vm" && (
+        run.mode !== "vm" &&
+        run.mode !== "settings" && (
           <pre className="mt-1 overflow-x-auto font-mono text-[11px] text-muted-foreground">
             $ {run.command}
           </pre>
@@ -218,6 +223,14 @@ export function RunDetails({
           data-run-vm
         >
           {t("run.vmAction", { action: run.command })}
+        </p>
+      )}
+      {run.mode === "settings" && (
+        <p
+          className="mt-1 font-mono text-[11px] text-muted-foreground"
+          data-run-settings
+        >
+          {t("run.settingsAction", { action: run.command })}
         </p>
       )}
       {run.note && (

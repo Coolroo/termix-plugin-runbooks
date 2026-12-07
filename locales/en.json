@@ -213,7 +213,11 @@
       "ended": "Input ended.",
       "count_one": "Typed into once (never stored)",
       "count_other": "Typed into {{count}} times (never stored)"
-    }
+    },
+    "settingsDone": "Applied by {{user}} at {{time}}",
+    "settingsByHand": "Set by hand by {{user}} at {{time}}",
+    "settingsOther": "Apply by {{user}} at {{time}}",
+    "settingsAction": "Settings: {{action}}"
   },
   "repeat": {
     "titleStep": "This step already ran. Run it again?",
@@ -287,6 +291,52 @@
       "saved": "saved",
       "paused": "paused",
       "other": "in another state"
+    }
+  },
+  "settingsStep": {
+    "of": "Settings of {{name}}",
+    "scope": {
+      "admin": "Termix-wide (admin)",
+      "user": "Your own (user)"
+    },
+    "self": "This changes Runbooks itself.",
+    "asYou": "When you press Apply, your browser writes these values to Termix with your own session and permissions. Nothing is granted to the agent or to Runbooks.",
+    "reading": "Reading the settings…",
+    "readAgain": "Read again",
+    "now": "Now",
+    "asked": "Asked",
+    "same": "same",
+    "notSet": "(not set)",
+    "secretSet": "set",
+    "secretNotSet": "not set",
+    "secretAsked": "(hidden: secret fields are set in the plugin's own screen)",
+    "apply": "Apply",
+    "confirmTitle": "Apply these settings to {{name}}?",
+    "repeatTitle": "The same settings were applied in the last 24 hours. Apply them again?",
+    "applied": "The settings are applied.",
+    "notApplied": "The settings were not applied. See the step.",
+    "role": "Your Termix role cannot change this plugin's settings (admin.plugins.manage).",
+    "noAnswer": "Termix did not answer the write, so the settings may or may not have changed. Read them again.",
+    "refused": {
+      "not-installed": "{{plugin}} is not installed in this Termix.",
+      "role": "Your Termix role cannot change this plugin's settings (admin.plugins.manage).",
+      "read-failed": "Termix did not give this plugin's settings now (HTTP {{status}}).",
+      "unknown-key": "{{plugin}} has no {{scope}} setting {{key}}.",
+      "secret-field": "{{key}} is a {{type}} field, which may hold a secret: set it in the plugin's own settings screen."
+    },
+    "refusedHint": "Apply is off. Skip the step or mark it failed, and ask the agent to amend it.",
+    "byHand": {
+      "title": "Set these by hand",
+      "why": "This page cannot reach Termix's settings with your session here. Set the values below in Termix's own screen, then press I set them:",
+      "where": "Plugins › {{name}} › Settings",
+      "open": "Open Plugins",
+      "done": "I set them",
+      "confirmTitle": "Did you set these values?",
+      "confirmHint": "The step ends done, with the values asked. Runbooks does not check them."
+    },
+    "unreported": {
+      "title": "The last Apply did not say how it went",
+      "hint": "{{user}} pressed Apply at {{time}}, and the page closed or lost Termix before it reported back. Read the settings again, check the values, then say how it went."
     }
   },
   "notNeeded": {
@@ -501,7 +551,8 @@
       "makeSecret": "Make a secret",
       "askSecret": "Ask for a secret",
       "decision": "Decision",
-      "vm": "VM action"
+      "vm": "VM action",
+      "settings": "Change settings"
     },
     "mark": {
       "secret": "Secret",
@@ -511,7 +562,8 @@
     "makeSecret": "Make a secret",
     "askSecret": "Ask for a secret",
     "decision": "Decide",
-    "vm": "VM {{name}} on {{host}}"
+    "vm": "VM {{name}} on {{host}}",
+    "settings": "Settings of {{plugin}}"
   },
   "secretStep": {
     "makeWhat": "Make secret {{name}}: {{what}}",

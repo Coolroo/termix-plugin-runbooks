@@ -60,6 +60,15 @@ export function vmStepProblem(): InputError {
   );
 }
 
+/** Why a settings step has no Run, Send or Done by hand (1.4.15). */
+export function settingsStepProblem(): InputError {
+  return new InputError(
+    "this is a settings step: press Apply, and your browser writes the settings with your Termix session",
+    400,
+    { code: "settings" },
+  );
+}
+
 /** The id in the path; a bad one is "not found" here. */
 export const pathId = (req: Request) => idParam(req, "not found");
 
@@ -242,6 +251,7 @@ export function createPersonKit(
       throw new InputError(OUTSIDE_STEP, 409, { code: "outside" });
     }
     if (step.vm) throw vmStepProblem();
+    if (step.settings) throw settingsStepProblem();
     if (step.hostId === null || (step.command === null && !step.sequence)) {
       throw new InputError("this step has no command to run", 400);
     }

@@ -33,6 +33,7 @@ import { isOneLine } from "../../shared/names.js";
 import { DEFAULT_TIMEOUT_MS } from "../../shared/limits.js";
 import { parseDecision, type DecisionSpec } from "../../shared/decisions.js";
 import { parseVm, type VmSpec } from "../../shared/vms.js";
+import { parseSettings, type SettingsSpec } from "../../shared/settings.js";
 import { InputError } from "../core/errors.js";
 import { strictObject } from "../core/parse.js";
 import { secretCapturesProblem } from "../secrets/secret-view.js";
@@ -193,6 +194,7 @@ const STEP_FIELDS = [
   "vm",
   "sequence",
   "workdir",
+  "settings",
 ];
 
 /**
@@ -388,6 +390,17 @@ export function parseStepInput(
       }
     }
   }
+  if (has("settings")) {
+    if (raw.settings === null || raw.settings === undefined) {
+      out.settings = null;
+    } else {
+      try {
+        out.settings = parseSettings(raw.settings);
+      } catch (error) {
+        throw new InputError((error as Error).message);
+      }
+    }
+  }
   if (has("interactive")) {
     const interactive = raw.interactive ?? false;
     if (typeof interactive !== "boolean") {
@@ -457,6 +470,7 @@ export function completeStep(parsed: Partial<AuthorStep>): AuthorStep {
     vm: parsed.vm ?? null,
     sequence: parsed.sequence ?? null,
     workdir: parsed.workdir ?? null,
+    settings: parsed.settings ?? null,
   };
   checkStepShape(step);
   return step;
@@ -490,7 +504,12 @@ export function checkStepShape(step: {
   vm?: VmSpec | null;
   sequence?: SequenceItem[] | null;
   workdir?: string | null;
+  settings?: SettingsSpec | null;
 }): void {
+  if (step.settings) {
+    checkSettingsShape(step);
+    return;
+  }
   if (step.sequence) {
     checkSequenceShape(step);
     return;
@@ -786,6 +805,49 @@ function checkVmShape(step: Parameters<typeof checkStepShape>[0]): void {
   }
   const problem = checksProblem(checks, []);
   if (problem) throw new InputError(problem);
+}
+
+/**
+ * A settings step (1.4.15): the person's own browser writes the values to
+ * a plugin's settings when they press Apply. Termix runs no command for
+ * it, and only a person applies it, with their own permissions: an agent
+ * step cannot be one. Its output is fixed lines, so it has no checks.
+ */
+function checkSettingsShape(step: Parameters<typeof checkStepShape>[0]): void {
+  if (step.owner === "agent") {
+    throw new InputError(
+      "a settings step is for a person: their own browser writes the settings when they press Apply; leave out owner",
+    );
+  }
+  const extra: Array<[boolean, string]> = [
+    [step.command !== null, "command"],
+    [step.hostId !== null, "hostId"],
+    [Boolean(step.where), "where"],
+    [Boolean(step.stdin), "stdin"],
+    [step.captures.length > 0, "captures"],
+    [(step.secretCaptures ?? []).length > 0, "secretCaptures"],
+    [(step.checks ?? []).length > 0, "checks"],
+    [Boolean(step.generate || step.ask), "generate or ask"],
+    [Boolean(step.decision), "decision"],
+    [Boolean(step.vm), "vm"],
+    [Boolean(step.sequence), "sequence"],
+    [Boolean(step.interactive), "interactive"],
+    [step.timeoutMs != null, "timeoutMs"],
+    [
+      (step.runIn ?? "either") !== "either" || Boolean(step.runInReason),
+      "runIn",
+    ],
+    [Boolean(step.workdir), "workdir"],
+  ];
+  const found = extra.find(([present]) => present);
+  if (found) {
+    throw new InputError(
+      `a settings step cannot have ${found[1]}: the person's browser writes the settings, Termix runs no command`,
+    );
+  }
+  if (step.waitReason && !step.waitAfterPreviousSeconds) {
+    throw new InputError("waitReason needs waitAfterPreviousSeconds");
+  }
 }
 
 /**

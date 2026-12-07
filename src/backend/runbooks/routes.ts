@@ -26,6 +26,7 @@ import { registerStepRoutes } from "./step-routes.js";
 import { registerFolderRoutes } from "./folder-routes.js";
 import { registerDecisionRoutes } from "../decisions/decision-routes.js";
 import { registerVmRoutes } from "../vms/vm-routes.js";
+import { registerSettingsRoutes } from "../settings/settings-routes.js";
 import { registerSendRoutes } from "../agents/send-route.js";
 import { registerTokenRoutes } from "../agents/token-routes.js";
 import type { Platforms } from "../events/platforms.js";
@@ -62,6 +63,7 @@ export function registerPersonRoutes(
   registerStepRoutes(router, kit);
   registerDecisionRoutes(router, kit);
   registerVmRoutes(router, kit, haw);
+  registerSettingsRoutes(router, kit);
   registerSendRoutes(router, kit);
   registerTokenRoutes(router, kit);
 }

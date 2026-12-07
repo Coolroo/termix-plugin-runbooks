@@ -73,11 +73,16 @@ describe("kinds of step", () => {
     const vm = { vm: { action: "start", name: "build-1" } };
     expect(kind(vm)).toBe("vm");
     expect(kind({ ...vm, title: "Finish" }, last)).toBe("vm");
+    // 1.4.15: a settings step, also as the last step called Finish.
+    const settings = { settings: { plugin: "openbao-secrets" } };
+    expect(kind(settings)).toBe("settings");
+    expect(kind({ ...settings, title: "Finish" }, last)).toBe("settings");
   });
 
   it("take the highest priority that matches, else the fallback", () => {
     expect(stepKinds().map((kind) => kind.id)).toEqual([
       "lead",
+      "settings",
       "vm",
       "decision",
       "make-secret",

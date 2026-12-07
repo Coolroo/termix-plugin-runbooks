@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.4.15
+
+### Added
+
+- **Settings steps** (f-b1307b00; the owner, 2026-12-07). A step's `settings` field `{ plugin, scope, values }` asks a person to change a few of one plugin's settings, in the `admin` (default) or `user` scope; `plugin: "runbooks"` is Runbooks itself. The card reads the plugin, its fields and the values now from Termix with the person's session, and shows one row per key: the field and its type, the value now and the value asked, or **same**, as text. **Apply** asks with the list of changes, then opens the step's run for exactly that request, and the person's own browser writes the values through core's settings routes, as Termix's Plugins screen does, then ends the run with Termix's answer and tells open settings views (`termix:plugin-settings-changed`). Nothing is granted to the agent or to Runbooks: Runbooks' backend never writes settings. Apply is off, with the reason, for a plugin that is not installed, a role that cannot change its settings (`admin.plugins.manage`), a key it does not declare and a `secret` or `custom` field. When the page cannot reach Termix's settings, the card says **Set these by hand**, with **Open Plugins** and **I set them**. New kind **Change settings**, with its own icon and color.
+- Strings in `values` take `{{name}}` as a command does; Apply waits until each is set. A value of a step hidden from agents or a secret's name is refused when the step is written (400) and at Apply (400 `hidden-value`). The usual gates apply: the revision, the request's hash (409 `stale`), the order, the wait timer, the `when` rule and the repeat guard (the same request in 24 hours).
+- A settings run (mode `settings`) keeps `settings: { plugin, scope, keys, asked, before, after, errors, status, manual }` and one output line per key (`openbao-secrets admin allowedAppPaths: "a" -> "a,b"`), which `when` rules read. A hidden step shows agents the plugin, scope, keys and status with no values. A secret or custom field's value is never printed: the card shows its value now as **set** or **not set** and hides the value asked, and a run keeps `"[secret field]"` for it (`settings.hiddenKeys`), in its lines, for the person and for agents. Routes `POST /steps/{id}/settings` and `POST /steps/{id}/settings/end`. REST and MCP take `settings` on create, add, update and amend. Migration 0025 (`steps.settings`, `runs.settings`). docs/agent-api.md "Settings steps", docs/security.md "Settings steps".
+
+### Changed
+
+- The manifest's feature list keeps one line for Send to terminal, so the settings steps line fits its 20 lines.
+
+## 1.4.14
+
+### Fixed
+
+- **A runbook marked done shows as finished, though a step was left pending** (BUG-026; the owner, 2026-12-01). The server still names the first pending step as the next one after a runbook closes, so the bar under a done runbook said "Next · step 9 of 9", offered **Go to step**, and stopped the progress line short; the step's card kept its **Next** badge and the rail pinned it. A runbook that is done or abandoned now has no next step on the page: the bar says **Runbook Done** (or **Runbook Abandoned**), a done runbook's line runs to the end, and an abandoned runbook's line still stops at the steps that ended. Five of the 96 done runbooks showed this, runbook 151 among them.
+- **The step rail's line counts every ended step** (BUG-026). It ran to the last done step only, so it stopped before skipped, replaced and not-needed steps. It now runs to the last step with nothing left to do, as the bar's line does.
+
 ## 1.4.13
 
 ### Fixed

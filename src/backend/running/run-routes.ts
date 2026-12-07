@@ -7,6 +7,7 @@ import { optionalText, parseOutcome } from "../core/parse.js";
 import { now } from "../runbooks/store/store.js";
 import {
   pathId,
+  settingsStepProblem,
   vmStepProblem,
   type PersonKit,
 } from "../runbooks/person-kit.js";
@@ -754,6 +755,9 @@ export function registerRunRoutes(router: Router, kit: PersonKit): void {
         }
         const input = body(req);
         const outcome = parseOutcome(input.outcome);
+        // A settings step (1.4.15) is done by Apply or "I set them" only;
+        // Failed by hand ends it as for any step.
+        if (step.settings && outcome === "done") throw settingsStepProblem();
         const note = optionalText(input.note, "note", LIMITS.ownerNote) ?? "";
         // A step its rule says is not needed (1.4.6), unless "anyway".
         const condition = conditionProblem(

@@ -12,6 +12,7 @@ import { resumeIndex } from "../../shared/sequence";
 import { OutcomeButtons } from "../ui/ui";
 import type { Run, Step } from "../api-types";
 import type { VmStepState } from "../../shared/vms";
+import type { CoreRead } from "../../shared/settings";
 import type { OutputSource } from "../../shared/api";
 
 export interface StepActions {
@@ -52,6 +53,28 @@ export interface StepActions {
   vm: (step: Step, state: VmStepState | null) => void;
   /** Done or Failed after a VM step's console (1.4.7). */
   vmEnd: (step: Step, outcome: "done" | "failed") => void;
+  /**
+   * A settings step's read of core (1.4.15), with the person's session:
+   * the plugin, its fields and the values now. Rejects when the page
+   * cannot reach core here.
+   */
+  settingsRead: (step: Step) => Promise<CoreRead>;
+  /**
+   * Apply on a settings step (1.4.15): asks, opens the run, writes the
+   * values with the person's session, and ends the run with core's answer.
+   */
+  settingsApply: (step: Step, read: CoreRead) => void;
+  /** "I set them" on a settings step set by hand (1.4.15). */
+  settingsByHand: (step: Step) => void;
+  /** Done or Failed for a settings run whose Apply did not report back. */
+  settingsEnd: (
+    step: Step,
+    run: Run,
+    outcome: "done" | "failed",
+    after: Record<string, unknown> | null,
+  ) => void;
+  /** Opens Termix's Plugins screen (1.4.15). */
+  openPlugins: () => void;
   /** Asks for a note and sends the step to the runbook's agent (1.4.0). */
   sendToAgent: (step: Step) => void;
   /**
@@ -221,6 +244,7 @@ export function StepButtons({
             !step.secretStep &&
             !step.decision &&
             !step.vm &&
+            !step.settings &&
             step.hostId === null &&
             step.command === null &&
             step.status === "pending" && (

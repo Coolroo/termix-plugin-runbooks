@@ -16,6 +16,7 @@ import type { NavStep } from "../nav/StepNav";
 import { ByHandPlace, SecretStepBody } from "../secrets/SecretStepBody";
 import { DecisionStepBody } from "../decisions/DecisionStepBody";
 import { VmStepBody } from "../vms/VmStepBody";
+import { SettingsStepBody } from "../settings/SettingsStepBody";
 import {
   describeStdin,
   formatDuration,
@@ -376,6 +377,21 @@ export function StepCard({
           isVisible={isVisible}
           onPress={actions.vm}
           onEnd={actions.vmEnd}
+        />
+      )}
+
+      {step.settings && (
+        <SettingsStepBody
+          step={step}
+          runbookOpen={runbookOpen && !replaced}
+          busy={busy}
+          lastRunEnd={lastRunEnd}
+          onRead={actions.settingsRead}
+          onApply={actions.settingsApply}
+          onByHand={actions.settingsByHand}
+          onEnd={actions.settingsEnd}
+          onFailed={(target) => actions.manual(target, "failed", note)}
+          onOpenPlugins={actions.openPlugins}
         />
       )}
 
