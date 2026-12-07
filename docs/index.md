@@ -158,6 +158,17 @@ To go back to a replaced step, skip its fixed version first, then **Reopen** the
 - **Hide output from agents** replaces the step's output, and values captured from it, with `[hidden by owner]` wherever an agent reads them. Use it for steps that print secrets.
 - **Mark done** or **Abandon** at the top closes the runbook. Closed runbooks cannot run steps until reopened.
 
+### Finish a runbook
+
+A runbook's last step is often a Finish step: its title starts with "Finish" and it has no command. Its button says **Done · closes the runbook**: one press ticks the step and marks the runbook done, as **Mark done** at the top does, and deletes the secrets the runbook captured (1.4.16).
+
+While other steps are still open (pending, and needed), Runbooks asks first, with the number of steps not done:
+
+- **Finish and close the runbook** (the default: Enter) ticks the step and closes the runbook. The open steps stay as they are.
+- **Only tick this step** ticks it and keeps the runbook open, so you can come back to the open steps.
+
+Done, failed, skipped and replaced steps, and steps that are not needed, are not open. **Failed** on a Finish step does not close the runbook. **Reopen** at the top, or on the Finish step, changes nothing else.
+
 ### When Termix asks again
 
 - **Repeats.** A step that already ran, or a command that ran on the same host in the last 24 hours on any runbook, needs an explicit **Run again**. The question shows who ran it last, when, and the exit code.

@@ -22,6 +22,7 @@ import {
 import { agentCommand, valuesObject } from "../values/effective.js";
 import { judgeOutput, type CheckResult } from "../checks/checks.js";
 import { isAgentStep, isOutsideStep, stepLabel } from "../../shared/steps.js";
+import { isFinishStep } from "../../shared/step-kinds.js";
 import { redact } from "./redact.js";
 import { describeStdin, stepStdin } from "./stdin.js";
 import { createRunner, LINE_END, MAX_OUTPUT_BYTES } from "./runner.js";
@@ -67,6 +68,7 @@ export function registerRunRoutes(router: Router, kit: PersonKit): void {
     auditNotNeeded,
     storedNote,
     audit,
+    setRunbookStatus,
   } = kit;
   const { readStdin, madeSecretTexts, finishRun, execute } = createRunner(kit);
   const sequences = createSequenceRunner(kit);
@@ -726,7 +728,9 @@ export function registerRunRoutes(router: Router, kit: PersonKit): void {
    *       takes { revision, output? }: the revision the person saw (409
    *       stale otherwise) and the pasted output, which its checks test
    *       and its captures read; it records a run in mode outside with the
-   *       resolved command. A person only.
+   *       resolved command. A person only. Done on the runbook's Finish
+   *       step (1.4.16) also marks the runbook done, as its status route
+   *       does, unless the body says { keepOpen: true }.
    *     tags: [Runbooks]
    *     responses:
    *       200: { description: The runbook }
@@ -813,6 +817,15 @@ export function registerRunRoutes(router: Router, kit: PersonKit): void {
           pasted = output === "" ? null : redact(output, judged.hide);
           ({ results, captured, final } = judged);
         }
+        // Done on the Finish step closes the runbook too (1.4.16), unless
+        // the person chose to only tick it.
+        const closes =
+          final === "done" &&
+          input.keepOpen !== true &&
+          isFinishStep(
+            bundle.steps,
+            bundle.steps.findIndex((each) => each.id === step.id),
+          );
         // Every question passed: the step ends now (BUG-008).
         await auditNotNeeded(req, step, condition.overridden);
         const at = now();
@@ -846,9 +859,10 @@ export function registerRunRoutes(router: Router, kit: PersonKit): void {
           step,
           `runbook ${step.runbookId} step ${stepLabel(step)} marked ${final} by hand${
             outside ? " (run outside Termix)" : ""
-          }`,
+          }${closes ? ", which closes the runbook" : ""}`,
           true,
         );
+        if (closes) await setRunbookStatus(req, bundle.runbook, "done");
         return showRunbook(await bundleFor(step.runbookId));
       }),
     ),

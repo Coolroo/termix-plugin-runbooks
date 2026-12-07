@@ -25,6 +25,7 @@ import { StepRail, useNavSteps, useStepNav } from "../nav/StepNav";
 import { NextStepBar, useBarContext } from "../nav/NextStepBar";
 import {
   EarlyStartPrompt,
+  FinishPrompt,
   SendToAgentPrompt,
   usePromptRequest,
 } from "./prompts";
@@ -63,7 +64,11 @@ export function RunbookDetail({
   const shellRef = useRef(shell);
   shellRef.current = shell;
 
-  const { actions, early, sending } = useStepActions(app, kit, shellRef);
+  const { actions, early, sending, finishing } = useStepActions(
+    app,
+    kit,
+    shellRef,
+  );
 
   const setStatus = (status: Runbook["status"]) =>
     postRunbook(`/runbooks/${id}/status`, { status });
@@ -243,6 +248,7 @@ export function RunbookDetail({
 
             {early && <EarlyStartPrompt request={early} />}
             {sending && <SendToAgentPrompt request={sending} />}
+            {finishing && <FinishPrompt request={finishing} />}
             {moving && <MoveFolderPrompt request={moving} />}
 
             <Markdown source={runbook.summary} />

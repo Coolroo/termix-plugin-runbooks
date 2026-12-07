@@ -97,6 +97,9 @@ const SUCCESS = "oklch(72.3% 0.219 149.579)";
 /** The kind a step gets when no other kind matches. */
 export const FALLBACK_KIND = "app";
 
+/** The Finish step's kind: Done on it closes the runbook (1.4.16). */
+export const FINISH_KIND = "finish";
+
 export const BUILT_IN_KINDS: StepKind[] = [
   {
     id: "lead",
@@ -204,7 +207,7 @@ export const BUILT_IN_KINDS: StepKind[] = [
     priority: 30,
   },
   {
-    id: "finish",
+    id: FINISH_KIND,
     nameKey: "kind.name.finish",
     icon: "Flag",
     label: (t) => t("kind.finish"),
@@ -321,6 +324,22 @@ export function nextKind(
   const index = steps.findIndex((step) => step.status === "pending");
   if (index === -1) return null;
   return kindOf(steps[index], { last: index === steps.length - 1 }).id;
+}
+
+/**
+ * Whether step `index` of `steps` is the runbook's Finish step: its kind is
+ * finish, as the card shows it. Done on it closes the runbook (1.4.16).
+ * Shared by the server and the page, so both read one rule.
+ */
+export function isFinishStep(
+  steps: readonly KindStep[],
+  index: number,
+): boolean {
+  if (index < 0 || index >= steps.length) return false;
+  return (
+    kindOf(steps[index], { last: index === steps.length - 1 }).id ===
+    FINISH_KIND
+  );
 }
 
 // --- Colors ---------------------------------------------------------------

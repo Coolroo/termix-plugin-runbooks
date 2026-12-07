@@ -101,6 +101,10 @@ In **Settings**, **Runbooks**: an admin sets **Step colors** for everyone, and e
 
 Press **Done** or **Failed**. The note in the step's Notes box goes with it. **Skip** is there too, for a step you do not do.
 
+## How do I finish a runbook?
+
+Press **Done · closes the runbook** on its last step, the Finish step: it ticks the step and marks the runbook done (1.4.16). While other steps are still open, Runbooks asks first: **Finish and close the runbook**, or **Only tick this step** to keep it open. A runbook with no Finish step closes with **Mark done** at the top.
+
 ## Why can't I run a step that says "Waiting for the agent"?
 
 It is an agent step: work the agent does itself, outside Termix. Termix never runs it, so it has no Run, Send to terminal or Done. The agent ends it when every step before it has ended. If you did the work yourself, **Skip** it with a reason. If the agent got it wrong, **Reopen** it and the agent can end it again.

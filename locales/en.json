@@ -355,6 +355,14 @@
     "hint": "Not done yet: {{steps}}. Run this step anyway?",
     "anyway": "Run out of order"
   },
+  "finish": {
+    "done": "Done · closes the runbook",
+    "title_one": "{{count}} step is not done",
+    "title_other": "{{count}} steps are not done",
+    "hint": "Not done yet: {{steps}}. Finish closes the runbook, as Mark done does. Or tick only this step and keep the runbook open.",
+    "close": "Finish and close the runbook",
+    "tick": "Only tick this step"
+  },
   "capture": {
     "from": "Read from the terminal. Change it if you need to, then mark the step done or failed.",
     "check": "Check the text before you save it",

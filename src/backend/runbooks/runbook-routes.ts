@@ -55,7 +55,7 @@ export function registerRunbookList(router: Router, kit: PersonKit): void {
 
 /** GET /runbooks/:id and POST /runbooks/:id/status. */
 export function registerRunbookRoutes(router: Router, kit: PersonKit): void {
-  const { events, actor, use, act, showRunbook, bundleFor, removeSecrets } =
+  const { use, act, showRunbook, bundleFor, removeSecrets, setRunbookStatus } =
     kit;
 
   /**
@@ -95,11 +95,7 @@ export function registerRunbookRoutes(router: Router, kit: PersonKit): void {
     wrap(async (req) => {
       const id = pathId(req);
       const before = (await bundleFor(id)).runbook;
-      const status = parseStatus(body(req).status);
-      await events.changeRunbook(id, before.status, { status }, actor());
-      const closed = await bundleFor(id);
-      // Done or abandoned: the secrets it captured are deleted now.
-      await removeSecrets(req, closed.runbook, closed.steps, true);
+      await setRunbookStatus(req, before, parseStatus(body(req).status));
       return showRunbook(await bundleFor(id));
     }),
   );

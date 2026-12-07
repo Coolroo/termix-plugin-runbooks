@@ -12,6 +12,7 @@ import { uniqueNames, type TextValues } from "../../shared/fill";
 import { Markdown } from "../ui/Markdown";
 import { CopyButton } from "../ui/CopyButton";
 import { KindChip, kindStyle, MarkChip } from "../kinds/kinds";
+import { FINISH_KIND } from "../../shared/step-kinds";
 import type { NavStep } from "../nav/StepNav";
 import { ByHandPlace, SecretStepBody } from "../secrets/SecretStepBody";
 import { DecisionStepBody } from "../decisions/DecisionStepBody";
@@ -627,6 +628,7 @@ export function StepCard({
         sendRefused={sendRefused}
         notYet={notYet}
         waitLeft={waitLeft}
+        finish={kind.id === FINISH_KIND}
       />
 
       {(step.sent ?? []).length > 0 && (
