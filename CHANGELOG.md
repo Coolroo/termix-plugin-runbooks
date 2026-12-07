@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.16
+
+### Changed
+
+- **Done on the Finish step also marks the runbook done** (f-e5174769; the owner, 2026-12-07). The person ticked Finish, then also pressed **Mark done** at the top. Now Done on the runbook's Finish step (the last step, with no command, whose title starts with "Finish") closes the runbook in the same request, as **Mark done** does: one `runbook-done` event with reason `done`, and the runbook's captured secrets are deleted. The answer is the closed runbook, so the header, the bar (**Runbook Done**) and the list show it without a reload. The step's button says **Done · closes the runbook**. The audit line of the step says ", which closes the runbook".
+- While other steps are still open (pending, and needed), the page asks first, with the number of steps not done: **Finish and close the runbook** (the default) or **Only tick this step**, which sends `keepOpen: true` and keeps the runbook open. Done, failed, skipped and replaced steps, and steps not needed, are not open. Failed on a Finish step, and Done on any other step, close nothing; a runbook already done or abandoned is refused as before (409), and Reopen changes no other step. An agent step is never a Finish step. The status route and the Finish step share one way to close a runbook. docs/index.md "Finish a runbook", docs/faq.md, docs/agent-api.md "The Finish step".
+
 ## 1.4.15
 
 ### Added
