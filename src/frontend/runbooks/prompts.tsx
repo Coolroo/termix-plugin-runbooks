@@ -332,8 +332,11 @@ export function FinishPrompt({ request }: { request: FinishRequest }) {
       title={t("finish.title", { count: request.open.length })}
       description={t("finish.hint", { steps: blockingText(request.open) })}
       onCancel={() => request.resolve(null)}
+      // Three buttons: wider than a question of two, and they wrap on a
+      // phone instead of running past the card's edge.
+      className="max-w-md"
       actions={
-        <>
+        <div className="flex flex-wrap justify-end gap-2">
           <Button
             size="sm"
             variant="ghost"
@@ -358,7 +361,7 @@ export function FinishPrompt({ request }: { request: FinishRequest }) {
           >
             {t("finish.close")}
           </Button>
-        </>
+        </div>
       }
     />
   );
