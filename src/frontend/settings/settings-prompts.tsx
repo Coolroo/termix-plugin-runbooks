@@ -11,7 +11,7 @@ import {
 } from "../../shared/settings";
 import type { Translate } from "../../shared/step-kinds";
 import type { Step } from "../api-types";
-import { valueText } from "./SettingsStepBody";
+import { askedText, nowText } from "./SettingsStepBody";
 
 export function settingsDetails(
   t: Translate,
@@ -36,7 +36,7 @@ export function settingsDetails(
               ` · ${t("settingsStep.same")}`
             ) : (
               <pre className="m-0 font-mono whitespace-pre-wrap break-all">
-                {`${valueText(t, row.now)}\n→ ${valueText(t, row.asked)}`}
+                {`${nowText(t, row)}\n→ ${askedText(t, row)}`}
               </pre>
             )}
           </li>

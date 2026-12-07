@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   fillSettings,
+  hiddenKeysOf,
+  HIDDEN_FIELD,
+  maskKeys,
+  redactedSet,
   parseSettings,
   pickKeys,
   reportedValuesProblem,
@@ -185,6 +189,44 @@ describe("the card's read of core", () => {
   });
 });
 
+describe("secret and custom fields", () => {
+  it("are named by their type, read as set or not set, and masked", () => {
+    const read = {
+      fields: [
+        { key: "token", type: "secret" },
+        { key: "editor", type: "custom" },
+        { key: "paths", type: "string" },
+      ],
+    };
+    expect(hiddenKeysOf({ paths: "a", token: "x", editor: "y" }, read)).toEqual(
+      ["token", "editor"],
+    );
+    expect(hiddenKeysOf({ token: "x" }, null)).toEqual([]);
+    expect(redactedSet({ set: true })).toBe(true);
+    expect(redactedSet({ set: false })).toBe(false);
+    expect(redactedSet({ set: true, other: 1 })).toBeNull();
+    expect(redactedSet("set")).toBeNull();
+    expect(maskKeys({ token: "x", paths: "a" }, ["token", "editor"])).toEqual({
+      token: HIDDEN_FIELD,
+      paths: "a",
+    });
+    expect(maskKeys(null, ["token"])).toBeNull();
+  });
+
+  it("are never the same as asked: core never sends a secret", () => {
+    const rows = settingsRows(
+      { token: { set: true } },
+      {
+        plugin: { id: "x", name: "X" },
+        fields: [{ key: "token", type: "secret" }],
+        values: { token: { set: true } },
+        status: 200,
+      },
+    );
+    expect(rows[0].same).toBe(false);
+  });
+});
+
 describe("a settings run's lines for agents", () => {
   const base: SettingsResult = {
     plugin: "openbao-secrets",
@@ -203,6 +245,24 @@ describe("a settings run's lines for agents", () => {
       'openbao-secrets admin allowedAppPaths: "a" -> "a,b"\n' +
         "openbao-secrets admin on: (not set) -> true\n",
     );
+  });
+
+  it("never say a secret or custom field's value", () => {
+    const hidden = { ...base, hiddenKeys: ["on"] };
+    expect(settingsOutput(hidden)).toBe(
+      'openbao-secrets admin allowedAppPaths: "a" -> "a,b"\n' +
+        "openbao-secrets admin on: [secret field] set\n",
+    );
+    expect(
+      settingsOutput({
+        ...hidden,
+        after: null,
+        errors: { on: "too short" },
+      }).split("\n")[1],
+    ).toBe("openbao-secrets admin on: [secret field] not set: too short");
+    expect(
+      settingsOutput({ ...hidden, manual: true, before: null, after: null }),
+    ).toContain("on: [secret field] set by hand\n");
   });
 
   it("say what was refused, and what was set by hand", () => {

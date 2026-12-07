@@ -39,6 +39,8 @@ import { consoleOpener, vmDetails } from "../vms/vm-prompts";
 import { coreSettings, type CoreWrite } from "../settings/core-settings";
 import { settingsDetails } from "../settings/settings-prompts";
 import {
+  hiddenKeysOf,
+  maskKeys,
   pickKeys,
   SETTINGS_CHANGED_EVENT,
   type CoreRead,
@@ -473,6 +475,8 @@ export function useStepActions(
         const spec = step.settings!;
         const values = step.resolvedSettings!;
         const keys = Object.keys(values);
+        // Secret or custom fields: their values are never sent to Runbooks.
+        const hiddenKeys = hiddenKeysOf(values, read);
         const ok = await confirm({
           title: t("settingsStep.confirmTitle", {
             name: read.plugin?.name ?? spec.plugin,
@@ -483,7 +487,8 @@ export function useStepActions(
         });
         if (!ok) return;
         const run = await openSettings(step, {
-          before: pickKeys(read.values, keys),
+          before: maskKeys(pickKeys(read.values, keys), hiddenKeys),
+          ...(hiddenKeys.length ? { hiddenKeys } : {}),
         });
         if (!run) {
           await load();
@@ -510,7 +515,9 @@ export function useStepActions(
           runId: run.id,
           outcome: done ? "done" : "failed",
           status: answer?.status ?? null,
-          after: done ? pickKeys(answer!.values, keys) : null,
+          after: done
+            ? maskKeys(pickKeys(answer!.values, keys), hiddenKeys)
+            : null,
           errors: answer?.errors ?? null,
           error: !answer
             ? t("settingsStep.noAnswer")

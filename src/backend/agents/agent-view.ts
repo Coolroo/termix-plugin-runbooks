@@ -50,7 +50,7 @@ import {
 } from "../../shared/sequence.js";
 import { eventWhat, type EventItemSpec } from "../../shared/events.js";
 import type { Check, CheckResult } from "../../shared/checks.js";
-import type { SettingsResult } from "../../shared/settings.js";
+import { maskKeys, type SettingsResult } from "../../shared/settings.js";
 
 /**
  * The runbook as an agent sees it: hidden steps' output, and values captured
@@ -226,7 +226,8 @@ function agentRun(
 /**
  * A settings run for agents (1.4.15): on a hidden step, which plugin, scope
  * and keys and how it went, with no value and no words of core's; on a
- * visible one, each string with hidden values replaced, as in its output.
+ * visible one, each string with hidden values replaced, as in its output,
+ * and a secret or custom field's values as "[secret field]".
  */
 function agentSettings(
   result: SettingsResult | null,
@@ -243,10 +244,12 @@ function agentSettings(
       errors: result.errors && {},
     };
   }
+  // A secret or custom field's values never reach agents, whatever was
+  // stored; any other string has hidden values replaced.
   const mask = (values: Record<string, unknown> | null) =>
     values &&
     (JSON.parse(
-      JSON.stringify(values, (_key, value: unknown) =>
+      JSON.stringify(maskKeys(values, result.hiddenKeys), (_key, value) =>
         typeof value === "string" ? masked.text(value) : value,
       ),
     ) as Record<string, never>);

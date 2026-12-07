@@ -12,7 +12,10 @@ import {
 import { formatTime } from "../ui/format";
 import { OutcomeButtons } from "../ui/ui";
 import {
+  hiddenKeysOf,
+  maskKeys,
   pickKeys,
+  redactedSet,
   SELF_PLUGIN,
   settingsRefusal,
   settingsRows,
@@ -28,6 +31,26 @@ export function valueText(t: Translate, value: unknown): string {
   return value === undefined
     ? t("settingsStep.notSet")
     : JSON.stringify(value, null, 2);
+}
+
+/**
+ * A row's value now as text. A secret field's value never comes to the
+ * browser: core sends `{ set }`, shown as "set" or "not set"; so is a
+ * custom field's when core sends it that way.
+ */
+export function nowText(t: Translate, row: SettingsRow): string {
+  const set = redactedSet(row.now);
+  if (row.type === "secret" || (row.type === "custom" && set !== null)) {
+    return t(set ? "settingsStep.secretSet" : "settingsStep.secretNotSet");
+  }
+  return valueText(t, row.now);
+}
+
+/** A row's value asked as text: never a secret field's. */
+export function askedText(t: Translate, row: SettingsRow): string {
+  return row.type === "secret"
+    ? t("settingsStep.secretAsked")
+    : valueText(t, row.asked);
 }
 
 /** Why the card cannot apply, in words. */
@@ -100,20 +123,20 @@ export function SettingsRows({
               </span>
               <span data-settings-now>
                 <Value
-                  text={valueText(t, row.now)}
-                  muted={row.now === undefined}
+                  text={nowText(t, row)}
+                  muted={row.now === undefined || row.type === "secret"}
                 />
               </span>
               <span className="text-muted-foreground">
                 {t("settingsStep.asked")}
               </span>
               <span data-settings-asked>
-                <Value text={valueText(t, row.asked)} />
+                <Value text={askedText(t, row)} muted={row.type === "secret"} />
               </span>
             </div>
           ) : (
             <div className="mt-1 text-xs" data-settings-asked>
-              <Value text={valueText(t, row.asked)} />
+              <Value text={askedText(t, row)} muted={row.type === "secret"} />
             </div>
           )}
         </li>
@@ -296,7 +319,8 @@ export function SettingsStepBody({
             </AlertDescription>
           </Alert>
           <SettingsRows rows={rows} withNow={false} />
-          {runbookOpen && !unreported && (
+          {/* Done: nothing is left to set, as other steps' buttons go. */}
+          {runbookOpen && !unreported && step.status !== "done" && (
             <div className="flex flex-wrap gap-2">
               <Button
                 size="sm"
@@ -359,24 +383,14 @@ export function SettingsStepBody({
         </Alert>
       )}
 
-      {failedRun && !unreported && (
+      {/* The run's own details say the failure; here, each refused key. */}
+      {failedRun?.settings?.errors && !unreported && (
         <div className="text-xs" data-settings-failed>
-          {failedRun.settings?.status === 403 ? (
-            <p className="font-medium text-destructive">
-              {t("settingsStep.role")}
+          {Object.entries(failedRun.settings.errors).map(([key, message]) => (
+            <p key={key} data-settings-error={key}>
+              <span className="font-mono">{key}</span>: {message}
             </p>
-          ) : (
-            failedRun.error && (
-              <p className="font-medium text-destructive">{failedRun.error}</p>
-            )
-          )}
-          {Object.entries(failedRun.settings?.errors ?? {}).map(
-            ([key, message]) => (
-              <p key={key} data-settings-error={key}>
-                <span className="font-mono">{key}</span>: {message}
-              </p>
-            ),
-          )}
+          ))}
         </div>
       )}
 
@@ -400,7 +414,10 @@ export function SettingsStepBody({
                     unreported,
                     outcome,
                     read?.values
-                      ? pickKeys(read.values, Object.keys(asked))
+                      ? maskKeys(
+                          pickKeys(read.values, Object.keys(asked)),
+                          hiddenKeysOf(asked, read),
+                        )
                       : null,
                   )
                 }

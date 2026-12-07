@@ -29,6 +29,7 @@ import { createRunner } from "../running/runner.js";
 import { stepLabel } from "../../shared/steps.js";
 import type { RepeatConflict } from "../../shared/api.js";
 import {
+  maskKeys,
   reportedValuesProblem,
   settingsCommand,
   settingsOutput,
@@ -67,6 +68,21 @@ function reported(
   const problem = reportedValuesProblem(value, keys, field);
   if (problem) throw new InputError(problem);
   return value as Record<string, JsonValue>;
+}
+
+/**
+ * The step's keys of secret or custom fields, as the page read the
+ * plugin's fields: their values are never kept. Empty if none.
+ */
+function reportedHiddenKeys(value: unknown, keys: string[]): string[] {
+  if (value === undefined || value === null) return [];
+  if (
+    !Array.isArray(value) ||
+    value.some((key) => typeof key !== "string" || !keys.includes(key))
+  ) {
+    throw new InputError("hiddenKeys must list keys the step changes");
+  }
+  return [...new Set(value as string[])];
 }
 
 /** Core's per-key refusals, as the page reports them; null if none. */
@@ -132,8 +148,10 @@ export function registerSettingsRoutes(router: Router, kit: PersonKit): void {
    *   post:
    *     summary: Open a settings step's run, before the browser writes it
    *     description: >
-   *       1.4.15. Body { revision, settingsHash, before?, manual?,
-   *       confirmRepeat?, outOfOrder?, waitAnyway?, conditionAnyway? }.
+   *       1.4.15. Body { revision, settingsHash, before?, hiddenKeys?,
+   *       manual?, confirmRepeat?, outOfOrder?, waitAnyway?,
+   *       conditionAnyway? }. hiddenKeys names the step's keys of secret
+   *       or custom fields: their values are never kept.
    *       settingsHash is the step's as the person saw it: the plugin, the
    *       scope and the filled values (409 stale when they changed).
    *       before holds the requested keys' values the page read from core.
@@ -177,6 +195,7 @@ export function registerSettingsRoutes(router: Router, kit: PersonKit): void {
         const manual = input.manual === true;
         const keys = Object.keys(resolved.values);
         const before = manual ? null : reported(input.before, keys, "before");
+        const hiddenKeys = reportedHiddenKeys(input.hiddenKeys, keys);
         const condition = conditionProblem(
           step,
           bundle,
@@ -218,12 +237,14 @@ export function registerSettingsRoutes(router: Router, kit: PersonKit): void {
           plugin: spec.plugin,
           scope: spec.scope,
           keys,
-          asked: resolved.values,
-          before,
+          // A secret or custom field's values are never kept.
+          asked: maskKeys(resolved.values, hiddenKeys),
+          before: maskKeys(before, hiddenKeys),
           after: null,
           errors: null,
           status: null,
           manual,
+          ...(hiddenKeys.length ? { hiddenKeys } : {}),
         };
         const runId = await store.insertRun({
           stepId: step.id,
@@ -313,7 +334,10 @@ export function registerSettingsRoutes(router: Router, kit: PersonKit): void {
           optionalText(input.error, "error", MAX_ERROR)?.trim() || null;
         const result: SettingsResult = {
           ...open.settings,
-          after: reported(input.after, keys, "after"),
+          after: maskKeys(
+            reported(input.after, keys, "after"),
+            open.settings.hiddenKeys,
+          ),
           errors: reportedErrors(input.errors, keys),
           status: status as number | null,
         };

@@ -65,6 +65,28 @@ export interface SettingsResult {
   status: number | null;
   /** The person set the values in Termix's own screen ("I set them"). */
   manual: boolean;
+  /**
+   * Keys of secret or custom fields, as the person's browser read the
+   * plugin's fields: their values are never kept, shown or given to
+   * agents. Left out on runs that have none.
+   */
+  hiddenKeys?: string[];
+}
+
+/** What a run keeps, shows and gives agents for a secret or custom field. */
+export const HIDDEN_FIELD = "[secret field]";
+
+/** `values` with each of `keys` that it has replaced by HIDDEN_FIELD. */
+export function maskKeys<T extends Record<string, unknown> | null>(
+  values: T,
+  keys: readonly string[] | undefined,
+): T {
+  if (!values || !keys?.length) return values;
+  const out: Record<string, unknown> = { ...values };
+  for (const key of keys) {
+    if (Object.prototype.hasOwnProperty.call(out, key)) out[key] = HIDDEN_FIELD;
+  }
+  return out as T;
 }
 
 function fail(message: string): never {
@@ -289,6 +311,16 @@ export function settingsCommand(
 export function settingsOutput(result: SettingsResult): string {
   const lines = result.keys.map((key) => {
     const head = `${result.plugin} ${result.scope} ${key}:`;
+    // A secret or custom field: never its value, before, asked or after.
+    if (result.hiddenKeys?.includes(key)) {
+      const why = result.errors?.[key];
+      const how = result.manual
+        ? "set by hand"
+        : result.after && !result.errors
+          ? "set"
+          : `not set${why ? `: ${why}` : ""}`;
+      return `${head} ${HIDDEN_FIELD} ${how}`;
+    }
     const asked = result.asked[key];
     if (result.manual) return `${head} set by hand to ${showValue(asked)}`;
     const before = result.before ? showValue(result.before[key]) : "?";
@@ -343,6 +375,31 @@ export type SettingsRefusal =
 /** Field types a step never writes: they may hold a secret. */
 const SECRET_TYPES = new Set(["secret", "custom"]);
 
+/** Whether a field of this type may hold a secret: secret or custom. */
+export function isSecretType(type: string | null | undefined): boolean {
+  return Boolean(type && SECRET_TYPES.has(type));
+}
+
+/** The asked keys whose fields may hold a secret, as core declares them. */
+export function hiddenKeysOf(
+  asked: Record<string, unknown>,
+  read: Pick<CoreRead, "fields"> | null,
+): string[] {
+  return Object.keys(asked).filter((key) =>
+    isSecretType(read?.fields.find((field) => field.key === key)?.type),
+  );
+}
+
+/**
+ * Core's redacted secret, `{ set: boolean }` (secrets are never sent to
+ * the browser): whether a value is set, else null for any other value.
+ */
+export function redactedSet(value: unknown): boolean | null {
+  if (!isPlainObject(value)) return null;
+  const keys = Object.keys(value);
+  return keys.length === 1 && typeof value.set === "boolean" ? value.set : null;
+}
+
 /** One row of the card: a requested key, its field and the change. */
 export interface SettingsRow {
   key: string;
@@ -372,7 +429,8 @@ export function settingsRows(
       now,
       read: known,
       asked: value,
-      same: known && sameValue(now, value),
+      // A secret field's value now is never sent: it cannot be the same.
+      same: known && field?.type !== "secret" && sameValue(now, value),
     };
   });
 }

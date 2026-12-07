@@ -518,6 +518,59 @@ describe("settings steps: Apply", () => {
     expect(badAfter.status).toBe(400);
   });
 
+  it("never keeps a secret or custom field's values, for the person or for agents", async () => {
+    const { s, token, runbook } = await setupRunbook([
+      {
+        title: "Token",
+        settings: {
+          plugin: "ssh",
+          values: { token: "s.agent-wrote-this", mode: "strict" },
+        },
+      },
+    ]);
+    const step = await stepOf(s, runbook.id, 0);
+    const bad = await open(s, step, { hiddenKeys: ["notOurs"] });
+    expect(bad.status).toBe(400);
+    expect(bad.body.error).toMatch(/hiddenKeys/);
+    const opened = await open(s, step, {
+      before: { token: { set: false }, mode: "loose" },
+      hiddenKeys: ["token"],
+    });
+    expect(opened.status, JSON.stringify(opened.body)).toBe(200);
+    expect(opened.body.run.settings).toMatchObject({
+      asked: { token: "[secret field]", mode: "strict" },
+      before: { token: "[secret field]", mode: "loose" },
+      hiddenKeys: ["token"],
+    });
+    const ended = await end(s, step, {
+      runId: opened.body.run.id,
+      outcome: "done",
+      status: 200,
+      after: { token: { set: true }, mode: "strict" },
+    });
+    expect(ended.status, JSON.stringify(ended.body)).toBe(200);
+    const run = ended.body.steps[0].runs[0];
+    expect(run.settings.after).toEqual({
+      token: "[secret field]",
+      mode: "strict",
+    });
+    expect(run.stdout).toBe(
+      "ssh admin token: [secret field] set\n" +
+        'ssh admin mode: "loose" -> "strict"\n',
+    );
+    const agent = await s.agent("GET", `/runbooks/${runbook.id}`, token);
+    const agentRun = agent.body.steps[0].runs[0];
+    expect(agentRun.stdout).toBe(run.stdout);
+    expect(agentRun.settings.asked.token).toBe("[secret field]");
+    // Only the step as the agent wrote it holds the agent's own text.
+    expect(JSON.stringify(agentRun)).not.toContain("s.agent-wrote-this");
+    expect(
+      JSON.stringify(
+        s.db.sqlite.prepare("SELECT * FROM p_runbooks_runs").all(),
+      ),
+    ).not.toContain("s.agent-wrote-this");
+  });
+
   it("records values set by hand with I set them, with no before or after", async () => {
     const { s, runbook } = await setupRunbook([ALLOW], {
       values: { app: "x" },

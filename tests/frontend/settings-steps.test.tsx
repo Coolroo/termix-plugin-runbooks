@@ -483,7 +483,12 @@ describe("settings steps on the page (f-b1307b00)", () => {
       ),
     );
     const failed = card(1).querySelector("[data-settings-failed]")!;
-    expect(failed.textContent).toContain(
+    // The failure is said once, in the run's details.
+    expect(failed.textContent).not.toContain("HTTP 400");
+    expect(
+      card(1).textContent!.split("HTTP 400: Some settings were rejected"),
+    ).toHaveLength(2);
+    expect(card(1).querySelector("[data-run]")!.textContent).toContain(
       "HTTP 400: Some settings were rejected",
     );
     expect(
@@ -550,6 +555,38 @@ describe("settings steps on the page (f-b1307b00)", () => {
       expect(apply(1).disabled).toBe(true);
     });
   }
+
+  it("never prints a secret field's value: set or not set, and the asked value hidden", async () => {
+    fakeCore({
+      values: { token: { set: true }, editor: { set: false } },
+    });
+    await open(
+      makeRunbook(
+        [
+          settingsStep(
+            { id: 1 },
+            { values: { token: "s.agent-wrote-this", editor: "{}" } },
+          ),
+        ],
+        { title: "Paths" },
+      ),
+    );
+    await readDone(1);
+    const token = card(1).querySelector('[data-settings-row="token"]')!;
+    expect(token.querySelector("[data-settings-now]")!.textContent).toBe(
+      locales.settingsStep.secretSet,
+    );
+    expect(token.querySelector("[data-settings-asked]")!.textContent).toBe(
+      locales.settingsStep.secretAsked,
+    );
+    // A custom field core sends redacted reads the same way.
+    const editor = card(1).querySelector('[data-settings-row="editor"]')!;
+    expect(editor.querySelector("[data-settings-now]")!.textContent).toBe(
+      locales.settingsStep.secretNotSet,
+    );
+    expect(card(1).textContent).not.toContain("s.agent-wrote-this");
+    expect(card(1).textContent).not.toContain('"set"');
+  });
 
   it("lets the person mark a refused step failed", async () => {
     fakeCore({ plugins: [] });
@@ -628,6 +665,45 @@ describe("settings steps on the page (f-b1307b00)", () => {
       url: "/steps/1/settings",
       body: { revision: 1, settingsHash: "h".repeat(64), manual: true },
     });
+  });
+
+  it("offers no Open Plugins or I set them once the step is done", async () => {
+    fakeCore({ unreachable: true });
+    const result: SettingsResult = {
+      plugin: "openbao-secrets",
+      scope: "admin",
+      keys: ["allowedAppPaths", "strict"],
+      asked: SPEC.values,
+      before: null,
+      after: null,
+      errors: null,
+      status: null,
+      manual: true,
+    };
+    await open(
+      makeRunbook(
+        [
+          settingsStep({
+            id: 1,
+            status: "done",
+            runs: [
+              makeRun({
+                mode: "settings",
+                status: "done",
+                hostId: null,
+                settings: result,
+              }),
+            ],
+          }),
+        ],
+        { title: "Paths" },
+      ),
+    );
+    await vi.waitFor(() =>
+      expect(card(1).querySelector("[data-settings-by-hand]")).toBeTruthy(),
+    );
+    expect(card(1).querySelector("[data-settings-open-plugins]")).toBeNull();
+    expect(card(1).querySelector("[data-settings-set-by-hand]")).toBeNull();
   });
 
   it("asks how an Apply that did not report back went", async () => {
