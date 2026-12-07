@@ -44,6 +44,7 @@ Read the [docs](docs/index.md) to set it up and use it.
 - Step kinds: each step shows who does it and how (Run here, the lead's step, outside Termix, in an app, Finish) with its own color, icon and label, and the current step stands out
 - Step colors an admin sets for everyone, and each person for themselves
 - A bar under the runbook that names the next step and goes to it (or press N), and a rail of the steps near you on the right edge, even in a runbook of 80 steps
+- Settings steps: values an agent asks for in a plugin's settings, shown beside the values now; Apply writes them from your browser, with your own Termix role
 
 <br />
 

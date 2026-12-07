@@ -32,6 +32,7 @@ export type {
   SecretStepView,
   SentToAgent,
   SequenceItem,
+  SettingsOpened,
   StdinSource,
   StdinView,
   Step,

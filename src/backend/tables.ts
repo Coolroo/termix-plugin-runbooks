@@ -143,6 +143,10 @@ export const steps = defineTable(
     // The folder each run item, or the one command, starts in (1.4.10).
     // Null: the login's home, as before.
     workdir: text(),
+    // JSON { plugin, scope, values }: a settings step (1.4.15), whose Apply
+    // writes these values to a plugin's settings from the person's own
+    // browser, with their session. Null: not such a step.
+    settings: text(),
     revision: integer().notNull(),
     createdAt: timestamp().notNull(),
     updatedAt: timestamp().notNull(),
@@ -206,6 +210,10 @@ export const runs = defineTable(
     // the person), captured (read from the terminal, kept as read) or
     // captured-edited. Null for no pasted output, and for older runs.
     outputSource: varchar(16),
+    // JSON { plugin, scope, keys, asked, before, after, errors, status,
+    // manual }: a settings step's run (1.4.15), as the person's browser
+    // reported it. Never a secret. Null on any other run.
+    settings: text(),
   },
   {
     indexes: [

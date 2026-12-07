@@ -2,6 +2,12 @@ import { describe, expect, it } from "vitest";
 import { TOOLS } from "../../src/backend/agents/mcp/tools";
 import { APP_FIELD, APP_PART } from "../../src/shared/secret-steps";
 import { LIBRARY_REF, NAME } from "../../src/shared/names";
+import {
+  MAX_SETTINGS_KEYS,
+  PLUGIN_ID,
+  SETTINGS_KEY,
+  SETTINGS_SCOPES,
+} from "../../src/shared/settings";
 
 // The schemas are plain objects; reading them deeply is the point.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -23,6 +29,30 @@ describe("MCP schema patterns", () => {
       const [, library, app] = step[kind].properties.store.oneOf;
       expect(library.properties.library.pattern).toBe(LIBRARY_REF.source);
       expect(app.properties.field.pattern).toBe(APP_FIELD.source);
+    }
+    // 1.4.15: a settings step's plugin, keys and scopes.
+    const settings = step.settings;
+    expect(settings.required).toEqual(["plugin", "values"]);
+    expect(settings.additionalProperties).toBe(false);
+    expect(settings.properties.plugin.pattern).toBe(PLUGIN_ID.source);
+    expect(settings.properties.scope.enum).toEqual([...SETTINGS_SCOPES]);
+    expect(settings.properties.values.propertyNames.pattern).toBe(
+      SETTINGS_KEY.source,
+    );
+    expect(settings.properties.values.maxProperties).toBe(MAX_SETTINGS_KEYS);
+  });
+
+  it("puts settings on every tool that takes a step", () => {
+    const tools = TOOLS.filter((tool) =>
+      JSON.stringify(tool.inputSchema).includes('"hideOutputFromAgents"'),
+    );
+    expect(tools.map((tool) => tool.name).sort()).toEqual(
+      ["add_steps", "amend_step", "create_runbook", "update_step"].sort(),
+    );
+    for (const tool of tools) {
+      expect(JSON.stringify(tool.inputSchema)).toContain(
+        '"settings":{"type":["object","null"]',
+      );
     }
   });
 

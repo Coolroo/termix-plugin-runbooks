@@ -51,6 +51,8 @@ export interface KindStep {
   vmHostName?: string | null;
   /** 1.4.10: a sequence step's items; it runs on its host like a command. */
   sequence?: unknown[] | null;
+  /** 1.4.15: a settings step's plugin and scope; null on any other step. */
+  settings?: { plugin?: string; scope?: string } | null;
 }
 
 /** What a kind may know about the runbook around a step. */
@@ -117,6 +119,18 @@ export const BUILT_IN_KINDS: StepKind[] = [
     defaultColor: { light: "#b45309", dark: "#fbbf24" },
     matches: (step) => Boolean(step.decision),
     priority: 46,
+  },
+  {
+    // 1.4.15: the person's browser writes a plugin's settings at Apply.
+    id: "settings",
+    nameKey: "kind.name.settings",
+    icon: "SlidersHorizontal",
+    label: (t, step) =>
+      t("kind.settings", { plugin: step.settings?.plugin ?? "" }),
+    // The plugin's own sky blue.
+    defaultColor: { light: "#0369a1", dark: "#38bdf8" },
+    matches: (step) => Boolean(step.settings),
+    priority: 48,
   },
   {
     // 1.4.7: a person presses one button and HAW acts on a VM.

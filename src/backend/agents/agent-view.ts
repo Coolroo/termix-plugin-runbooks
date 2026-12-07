@@ -50,6 +50,7 @@ import {
 } from "../../shared/sequence.js";
 import { eventWhat, type EventItemSpec } from "../../shared/events.js";
 import type { Check, CheckResult } from "../../shared/checks.js";
+import type { SettingsResult } from "../../shared/settings.js";
 
 /**
  * The runbook as an agent sees it: hidden steps' output, and values captured
@@ -129,6 +130,8 @@ export function agentView(bundle: RunbookBundle, hostName: HostNames) {
         choice: stepChoice(step, runsByStep),
         // 1.4.7: a VM step's action through HAW, as the agent wrote it.
         vm: step.vm,
+        // 1.4.15: a settings step's plugin, scope and values, as written.
+        settings: step.settings,
         waitUntil: agentWaitUntil(
           waitState(step, steps, runsByStep, notNeeded),
         ),
@@ -211,10 +214,48 @@ function agentRun(
     inputCount: run.inputs.length,
     // BUG-010: a visible step's capture that holds a hidden value too.
     captured: output.captured,
+    // 1.4.15: a settings run's request and values, hidden as its output.
+    settings: agentSettings(run.settings, masked, hidden),
     // 1.4.10: a sequence's items, each hidden as the run is.
     ...(run.items
       ? { items: agentItems(run, step, bundle, masked, hidden) }
       : {}),
+  };
+}
+
+/**
+ * A settings run for agents (1.4.15): on a hidden step, which plugin, scope
+ * and keys and how it went, with no value and no words of core's; on a
+ * visible one, each string with hidden values replaced, as in its output.
+ */
+function agentSettings(
+  result: SettingsResult | null,
+  masked: AgentMask,
+  hidden: boolean,
+): SettingsResult | null {
+  if (!result) return null;
+  if (hidden) {
+    return {
+      ...result,
+      asked: {},
+      before: result.before && {},
+      after: result.after && {},
+      errors: result.errors && {},
+    };
+  }
+  const mask = (values: Record<string, unknown> | null) =>
+    values &&
+    (JSON.parse(
+      JSON.stringify(values, (_key, value: unknown) =>
+        typeof value === "string" ? masked.text(value) : value,
+      ),
+    ) as Record<string, never>);
+  return {
+    ...result,
+    asked: mask(result.asked)!,
+    before: mask(result.before),
+    after: mask(result.after),
+    errors: mask(result.errors),
   };
 }
 

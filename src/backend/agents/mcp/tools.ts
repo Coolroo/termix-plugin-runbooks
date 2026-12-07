@@ -26,6 +26,12 @@ import {
   VM_NAME,
   VM_STATES,
 } from "../../../shared/vms.js";
+import {
+  MAX_SETTINGS_KEYS,
+  PLUGIN_ID,
+  SETTINGS_KEY,
+  SETTINGS_SCOPES,
+} from "../../../shared/settings.js";
 
 const VALUE_SYNTAX =
   'Commands and checks may use {{name}} placeholders. Each is replaced, as plain text and without shell quoting, by the runbook\'s value of that name: the author\'s values first, then values captured from earlier steps\' output (a later capture wins). In a check, contains and notContains text and a value check\'s equals get the value as it is, and a pattern (matches, notMatches, a value check\'s matches) gets it as literal text, escaped, so {"type":"contains","text":"image:{{ver}}@sha256:"} works. The person sees the resolved command before running it; a step whose placeholders, in its command or its checks, have no value cannot run. ' +
@@ -649,6 +655,35 @@ const STEP_SCHEMA = {
           maxLength: MAX_VM_VALUE,
           description:
             "Prefix of the values the step sets: build sets {{build.state}}, {{build.ip}}, {{build.addresses}}, {{build.id}}. Not for console.",
+        },
+      },
+    },
+    settings: {
+      type: ["object", "null"],
+      additionalProperties: false,
+      required: ["plugin", "values"],
+      description:
+        'A settings step (1.4.15): the person sees each key\'s value now and the value you ask for, presses Apply, and their own browser writes the values to one plugin\'s settings in Termix with their own session and permissions (admin scope needs their Termix role to manage plugins). Nothing is granted to you or to Runbooks. plugin "runbooks" changes Runbooks itself. The card refuses a plugin that is not installed, a key the plugin does not declare for the scope, and secret or custom fields (set those in the plugin\'s own screen). String values may use {{name}} as a command does, but never a value of a step hidden from agents or a secret\'s name; Apply waits until every named value is set. A settings step has no hostId, command, captures, checks, stdin, sequence, vm or secret fields, and cannot be an agent step. Its run (mode settings) has settings { plugin, scope, keys, asked, before, after, errors, status, manual } and one output line per key, such as: openbao-secrets admin allowedAppPaths: "a" -> "a,b". The usual wait timer, order, when rule and repeat guard apply.',
+      properties: {
+        plugin: {
+          type: "string",
+          pattern: PLUGIN_ID.source,
+          description:
+            "An installed plugin's id, such as openbao-secrets; runbooks is this plugin.",
+        },
+        scope: {
+          type: "string",
+          enum: [...SETTINGS_SCOPES],
+          description:
+            "admin (the default): the install-wide settings. user: the settings of the person who presses Apply.",
+        },
+        values: {
+          type: "object",
+          minProperties: 1,
+          maxProperties: MAX_SETTINGS_KEYS,
+          propertyNames: { pattern: SETTINGS_KEY.source },
+          description:
+            "Settings key to JSON value (string, number, boolean, array, object or null), as the plugin's manifest declares the field. At most 16 KB as JSON.",
         },
       },
     },

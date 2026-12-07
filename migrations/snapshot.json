@@ -211,6 +211,9 @@
         "workdir": {
           "type": "text"
         },
+        "settings": {
+          "type": "text"
+        },
         "revision": {
           "type": "integer",
           "notNull": true
@@ -333,6 +336,9 @@
         "outputSource": {
           "type": "varchar",
           "length": 16
+        },
+        "settings": {
+          "type": "text"
         }
       },
       "indexes": [

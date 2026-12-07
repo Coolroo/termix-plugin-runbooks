@@ -79,7 +79,8 @@ export function hostLabel(
 
 /** The key of a run's "Run by alice at ..." line, by how it ran and ended. */
 export function runSummaryKey(
-  run: Pick<Run, "mode" | "status" | "secrets">,
+  run: Pick<Run, "mode" | "status" | "secrets"> &
+    Partial<Pick<Run, "settings">>,
 ): string {
   const done = run.status === "done";
   switch (run.mode) {
@@ -97,6 +98,12 @@ export function runSummaryKey(
       return "run.decided";
     case "vm":
       return done ? "run.vmDone" : "run.vmOther";
+    case "settings":
+      return run.settings?.manual
+        ? "run.settingsByHand"
+        : done
+          ? "run.settingsDone"
+          : "run.settingsOther";
     case "exec":
       return "run.byExec";
     default:

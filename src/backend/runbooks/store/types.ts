@@ -7,6 +7,7 @@ import type { AskSpec, GenerateSpec } from "../../../shared/secret-steps.js";
 import type { StoredRule } from "../../conditions/conditions.js";
 import type { DecisionSpec } from "../../../shared/decisions.js";
 import type { VmSpec } from "../../../shared/vms.js";
+import type { SettingsSpec } from "../../../shared/settings.js";
 import type {
   RunAttempt,
   RunItem,
@@ -130,6 +131,8 @@ export interface StepRow {
   sequence: SequenceItem[] | null;
   /** 1.4.10: the folder the command, or each run item, starts in. */
   workdir: string | null;
+  /** 1.4.15: a settings step's plugin, scope and values; null if not. */
+  settings: SettingsSpec | null;
   /** 1.4.0: the letter of an amendment (3a); null for a step that is not one. */
   suffix: string | null;
   /** 1.4.0: the step this one amends, how, why and by which token. */
@@ -190,6 +193,8 @@ export interface NewStep {
   sequence?: SequenceItem[] | null;
   /** 1.4.10: left out: none. */
   workdir?: string | null;
+  /** 1.4.15: a settings step; null or left out for any other step. */
+  settings?: SettingsSpec | null;
 }
 
 /** A run item as stored (1.4.10), without its attempts. */

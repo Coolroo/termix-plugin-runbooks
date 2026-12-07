@@ -131,6 +131,17 @@ A VM step (1.4.7) lets a person do one action on one VM through HAW VM Manager's
 - **Who HAW thinks it is.** HAW hands Runbooks a key through a receiver only Runbooks can register (`runbooks.hawVmsKey`), as OpenBao Secrets does; Runbooks keeps it in memory, takes one only while its own request for it runs, and asks again once when HAW refuses it (HAW makes new keys each time it starts). Every call carries the acting person, and HAW refuses a call that names anyone else. An admin must add `runbooks` to HAW's **Plugins that may act for a person**, and can take it off again at any time.
 - **What is kept.** The run keeps the action, the VM's details as HAW answered them and HAW's refusals. HAW keeps each action and console in its record with "via runbooks: runbook N step M"; the reads a waiting step makes every 2 seconds are not in HAW's record, but core's audit log has every call.
 
+## Settings steps
+
+A settings step (1.4.15) lets a person apply values an agent wrote to one plugin's settings, in the admin or the user scope.
+
+- **Nothing is granted.** The agent and Runbooks get no permission and no new capability. Runbooks' backend never writes a plugin's settings, and it has no route that does. The write happens only in the browser of the person who presses **Apply**, at the click, with that person's own Termix session and role, through the same core routes as Termix's Plugins screen (`PUT /plugins/<id>/settings/admin` or `/user`). Core checks `admin.plugins.manage` for the admin scope, each field's own permission, the plugin's own validation, and refuses a key the plugin does not declare.
+- **Exactly what was shown.** The card shows each key's value now and the value asked, as text. Before the write, the person confirms the list, and Runbooks opens the step's run only for the request the card showed: a hash of the plugin, the scope and the filled values (409 `stale` if any of it changed, as a Run's command hash). The browser then writes exactly those values, and ends the run with Termix's answer.
+- **No secrets.** The card refuses fields of type `secret` and `custom` (a custom field can hold a secret), so a run never holds a secret. A step's values may not use a value of a step hidden from agents, or a secret's name: refused when the step is written, and again at Apply. The run keeps only the step's keys of Termix's answer.
+- **The run is the browser's report.** What a settings run says (before, after, Termix's words and status) is what the person's browser reported to Runbooks; a person could send another report by hand. Termix's own audit log has the write itself, as `update_plugin_settings` with the keys only. "I set them" (when the page cannot reach Termix's settings) records only that the person says they set the values.
+- **Changes to Runbooks itself.** A step with `plugin: "runbooks"` says "This changes Runbooks itself" on the card and in the confirm.
+- **The usual questions.** The revision, the order, the wait timer, the `when` rule and the repeat guard (the same request in the last 24 hours) apply as for a Run. Hidden steps hide the run's values and output from agents.
+
 ## Agent notifications
 
 Off until an admin turns them on (see [Agent notifications](notifications.md)).
@@ -147,7 +158,7 @@ Text from agents renders as Markdown without raw HTML and without images. Links 
 
 ## Audit
 
-Runbooks writes an audit line for each run, each stop, each start before a wait ended, each send to a terminal, each completion, each step marked done or failed by hand, each agent step an agent ended, each VM step's action and console (1.4.7), each skip, each deletion of a runbook's secrets, and each token made, changed or revoked. Secrets are named, never shown. Termix also records each SSH connection and each host lookup.
+Runbooks writes an audit line for each run, each stop, each start before a wait ended, each send to a terminal, each completion, each step marked done or failed by hand, each agent step an agent ended, each VM step's action and console (1.4.7), each settings step's Apply and its outcome (1.4.15, the keys only), each skip, each deletion of a runbook's secrets, and each token made, changed or revoked. Secrets are named, never shown. Termix also records each SSH connection and each host lookup.
 
 ## Capabilities
 
