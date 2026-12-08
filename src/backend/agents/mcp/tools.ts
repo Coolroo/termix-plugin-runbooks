@@ -154,6 +154,9 @@ const NO_SLEEP_HELP =
 const AGENT_STEP_HELP =
   'A step may be yours: owner "agent" (default "person"). The person sees "Waiting for the agent" on it and can only skip or reopen it; Termix never runs it. Its command, if any, only says what you will run (no hostId needed). When every earlier step ended (done, failed or skipped), do the work yourself, then call complete_step with outcome done or failed, a short note and the output you got; its checks (contains, notContains, matches, notMatches) test that output. An agent step cannot have captures, secretCaptures, stdin, a wait timer or exitCode checks. Use it for work you do between the person\'s steps, such as reading a dashboard or changing a file in a repository.';
 
+const FINISH_HELP =
+  'End a runbook with a Finish step: the last step, with no command and no host, and a title that starts with "Finish". Its body tells the person only to mark it done: Done on it also marks the runbook done (one runbook-done event), after a question when other steps are still open. An agent step is never a Finish step.';
+
 const AMEND_HELP =
   'Amend a step in place instead of adding a fix at the end. kind "replace" makes a fixed version of a step that did not end done (pending, failed or skipped): the new step is 3a right after step 3, and step 3 shows "Replaced by 3a", keeps its runs and counts as ended. kind "substep" adds an extra step 3a (then 3b) after step 3 in any state. Later steps keep their numbers. An amendment can be amended too: replace 3a with 3b. reason (up to 500 characters) is shown on the new step. step has the fields of a new step and the same checks. Refused: a closed runbook (409), a step whose run is running (409 running), replace of a step that ended done (409 done: use substep) or was already replaced (409 replaced: amend its replacement). A later step names an amendment in stdin as "3a".';
 
@@ -845,7 +848,7 @@ export const TOOLS = [
   },
   {
     name: "create_runbook",
-    description: `Propose a new runbook. Steps are proposals: you never run them. The owner reads each step in Termix, sees the host and the exact resolved command, and runs it or skips it; the output is stored on the step. ${VALUE_SYNTAX} Prefer checks over only describing the expected output in expect. ${SEQUENCE_HELP} ${WAIT_EVENTS_HELP} ${NO_SLEEP_HELP} ${WAIT_HELP} ${STDIN_HELP} ${SECRETS_HELP} ${SECRET_STEPS_HELP} ${AGENT_STEP_HELP} Set owner so the person knows who to talk to. Returns the runbook as get_runbook does. ${OPEN_LINK} Give the person that link when you are done.`,
+    description: `Propose a new runbook. Steps are proposals: you never run them. The owner reads each step in Termix, sees the host and the exact resolved command, and runs it or skips it; the output is stored on the step. ${VALUE_SYNTAX} Prefer checks over only describing the expected output in expect. ${SEQUENCE_HELP} ${WAIT_EVENTS_HELP} ${NO_SLEEP_HELP} ${WAIT_HELP} ${STDIN_HELP} ${SECRETS_HELP} ${SECRET_STEPS_HELP} ${AGENT_STEP_HELP} ${FINISH_HELP} Set owner so the person knows who to talk to. Returns the runbook as get_runbook does. ${OPEN_LINK} Give the person that link when you are done.`,
     inputSchema: {
       type: "object",
       additionalProperties: false,
