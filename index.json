@@ -4,7 +4,7 @@
   "name": "Coolroo Plugins",
   "apiVersion": 1,
   "publicKey": "ugy5pNjobUFpYKk3hLVBBeYiKvfEwYvVxUmjD2YbA+E=",
-  "updatedAt": "2026-12-07T21:26:32.000Z",
+  "updatedAt": "2026-12-08T04:35:56.000Z",
   "plugins": [
     {
       "id": "runbooks",
@@ -39,6 +39,31 @@
       "docs": "https://github.com/Coolroo/termix-plugin-runbooks/tree/main/docs",
       "versions": [],
       "gated": [
+        {
+          "version": "1.4.16",
+          "api": "1",
+          "url": "https://github.com/Coolroo/termix-plugin-runbooks/releases/download/v1.4.16/runbooks-1.4.16.tmxplug",
+          "sha256": "453b5d320aac21635222422ae7e1986c3cf21e0e3682a0b657b082131032136a",
+          "signature": "hwfU0WgCK3NCE1Xu71I5R4DmAyMmxrqvRGmjqIfMEdQYdnItkwGREpGU42WenVu1fSbLn7oq+36A/5iDfzdsAQ==",
+          "size": 1301187,
+          "capabilities": [
+            "db:own",
+            "network:serve",
+            "ui:surface",
+            "hosts:read",
+            "ssh:connect",
+            "credentials:use",
+            "network:outbound",
+            "secrets:own"
+          ],
+          "engine": {
+            "api": "^1.13",
+            "termix": ">=26.11.0"
+          },
+          "releaseNotesUrl": "https://github.com/Coolroo/termix-plugin-runbooks/releases/tag/v1.4.16",
+          "notes": "### Changed\n\n- **Done on the Finish step also marks the runbook done** (f-e5174769; the owner, 2026-12-07). The person ticked Finish, then also pressed **Mark done** at the top. Now Done on the runbook's Finish step (the last step, with no command, whose title starts with \"Finish\") closes the runbook in the same request, as **Mark done** does: one `runbook-done` event with reason `done`, and the runbook's captured secrets are deleted. The answer is the closed runbook, so the header, the bar (**Runbook Done**) and the list show it without a reload. The step's button says **Done · closes the runbook**. The audit line of the step says \", which closes the runbook\".\n- While other steps are still open (pending, and needed), the page asks first, with the number of steps not done: **Finish and close the runbook** (the default) or **Only tick this step**, which sends `keepOpen: true` and keeps the runbook open. Done, failed, skipped and replaced steps, and steps not needed, are not open. Failed on a Finish step, and Done on any other step, close nothing; a runbook already done or abandoned is refused as before (409), and Reopen changes no other step. An agent step is never a Finish step. The status route and the Finish step share one way to close a runbook. docs/index.md \"Finish a runbook\", docs/faq.md, docs/agent-api.md \"The Finish step\".",
+          "publishedAt": "2026-12-08T04:35:56Z"
+        },
         {
           "version": "1.4.15",
           "api": "1",
