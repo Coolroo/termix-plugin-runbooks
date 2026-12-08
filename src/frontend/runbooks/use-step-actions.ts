@@ -14,6 +14,7 @@ import {
 import { useConfirm } from "@termix-ssh/plugin-sdk/ui";
 import { toast } from "sonner";
 import { isOutsideStep, stepLabel } from "../../shared/steps";
+import { isFinishStep } from "../../shared/step-kinds";
 import type { StepActions } from "../steps/StepButtons";
 import { blockingText, earlyTitle } from "../ui/format";
 import { useTerminalSend } from "../running/use-terminal-send";
@@ -25,6 +26,7 @@ import {
   repeatDetails,
   runDetails,
   usePromptRequest,
+  type FinishAnswer,
 } from "./prompts";
 import type { AskedConflict, Flags, RunbookKit } from "./use-runbook";
 import type {
@@ -80,6 +82,36 @@ export function useStepActions(
     { step: Step; label: string },
     string | null
   >();
+  /** The open question before Done on a Finish step (1.4.16), if any. */
+  const [finishing, askFinish] = usePromptRequest<
+    { open: Step[] },
+    FinishAnswer
+  >();
+
+  /**
+   * Done on the runbook's Finish step closes the runbook (1.4.16). While
+   * other steps are open (pending, and needed), the person chooses first:
+   * close it, or only tick the step. Resolves the flags for the request,
+   * or null for Cancel.
+   */
+  const finishFlags = async (
+    step: Step,
+    outcome: "done" | "failed",
+  ): Promise<Flags | null> => {
+    const steps = runbook?.steps ?? [];
+    const index = steps.findIndex((each) => each.id === step.id);
+    if (outcome !== "done" || !isFinishStep(steps, index)) return {};
+    const open = steps.filter(
+      (each) =>
+        each.id !== step.id &&
+        each.status === "pending" &&
+        !each.condition?.notNeeded,
+    );
+    if (open.length === 0) return {};
+    const answer = await askFinish({ open });
+    if (answer === null) return null;
+    return answer === "tick" ? { keepOpen: true } : {};
+  };
 
   /**
    * Asks before a start while the step's wait timer runs: one question,
@@ -312,6 +344,8 @@ export function useStepActions(
 
     manual: (step, outcome, note, output) =>
       void withBusy(async () => {
+        const finish = await finishFlags(step, outcome);
+        if (finish === null) return;
         // A step that is not needed asks "Run anyway?" first (1.4.6).
         const data = await sendAsking(
           async (flags) =>
@@ -323,6 +357,7 @@ export function useStepActions(
                 ...(isOutsideStep(step)
                   ? { output: output ?? "", revision: step.revision }
                   : {}),
+                ...finish,
                 ...flags,
               })
             ).data,
@@ -604,5 +639,5 @@ export function useStepActions(
     },
   };
 
-  return { actions, early, sending };
+  return { actions, early, sending, finishing };
 }

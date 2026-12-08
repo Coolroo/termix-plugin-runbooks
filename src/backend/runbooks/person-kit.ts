@@ -437,6 +437,23 @@ export function createPersonKit(
     }
   }
 
+  /**
+   * Sets a runbook's status as the person's Mark done, Abandon or Reopen:
+   * one change with its runbook-done event, then, once it is closed, the
+   * secrets it captured are deleted. The status route and Done on a
+   * Finish step (1.4.16) both end a runbook here.
+   */
+  async function setRunbookStatus(
+    req: Request,
+    before: RunbookRow,
+    status: RunbookRow["status"],
+  ): Promise<void> {
+    await events.changeRunbook(before.id, before.status, { status }, actor());
+    const closed = await bundleFor(before.id);
+    // Done or abandoned: the secrets it captured are deleted now.
+    await removeSecrets(req, closed.runbook, closed.steps, true);
+  }
+
   /** ", stored secret a, b" for an audit line: names only. */
   const storedNote = (names: string[]) =>
     names.length ? `, stored secret ${names.join(", ")}` : "";
@@ -484,6 +501,7 @@ export function createPersonKit(
     auditSkippedWait,
     auditNotNeeded,
     removeSecrets,
+    setRunbookStatus,
     storedNote,
     audit,
   };

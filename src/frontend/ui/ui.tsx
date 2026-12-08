@@ -108,12 +108,15 @@ export function OutcomeButtons({
   attr,
   disabled,
   doneHint = null,
+  doneLabel,
   onOutcome,
 }: {
   attr:
     "data-manual" | "data-outside-mark" | "data-vm-end" | "data-settings-end";
   disabled: boolean;
   doneHint?: string | null;
+  /** Done's own words, such as a Finish step's (1.4.16). */
+  doneLabel?: string;
   onOutcome: (outcome: "done" | "failed") => void;
 }) {
   const { t } = useTranslation();
@@ -126,7 +129,7 @@ export function OutcomeButtons({
         title={doneHint ?? undefined}
         onClick={() => onOutcome("done")}
       >
-        {t("step.done")}
+        {doneLabel ?? t("step.done")}
       </Button>
       <Button
         size="sm"

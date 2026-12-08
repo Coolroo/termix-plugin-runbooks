@@ -92,6 +92,10 @@ Every change answers with the whole runbook, as `GET /runbooks/{id}` does. Error
 
 A step that has run is history: changing it, removing it, or putting a step before it is refused with 409. Amend it instead (see [Amendments](#amendments)).
 
+### The Finish step
+
+End a runbook with a Finish step: the last step, with no command and no host, and a title that starts with "Finish" (for example "Finish the certificate change"). Tell the person only to tick it: its body says "Mark this step done." Done on it also marks the runbook done (1.4.16), as the person's **Mark done** does: you get one `runbook-done` event with reason `done`, and the runbook's captured secrets are deleted. While other steps are still open, the person chooses first: close the runbook, or only tick the step (the runbook stays open, and no event is sent). Failed on it closes nothing. An agent step (`"owner": "agent"`) is never a Finish step, and `complete_step` never closes a runbook: use `PATCH /runbooks/{id}` with `status` for that.
+
 ### Amendments
 
 To fix a step, or to add a step between two steps, amend it in place. Do not add the fix at the end, and do not insert steps that renumber the rest.
@@ -205,7 +209,7 @@ Runbooks records what happens to a runbook that its agent may want to hear about
 | -------------- | ------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------- |
 | `agent-turn`   | An agent step became the next step: a step ended, was skipped or reopened, or the runbook was reopened |                                                                 |
 | `step-failed`  | A step ended failed, also when a check failed                                                          | `exit`, `check`, `stopped`, `interrupted`, `secret` or `manual` |
-| `runbook-done` | The runbook was marked done or abandoned                                                               | `done` or `abandoned`                                           |
+| `runbook-done` | The runbook was marked done or abandoned, also by Done on its Finish step                              | `done` or `abandoned`                                           |
 | `sent`         | The person pressed **Send to agent** on a step, maybe with a note                                      |                                                                 |
 | `step-done`    | A step ended done. Recorded only when the runbook's `notify` lists it                                  |                                                                 |
 | `amended`      | An agent amended a step; `stepId` is the new step. Not delivered unless `notify` lists it              | `replace` or `substep`                                          |
@@ -1155,4 +1159,5 @@ Good habits for the prompt:
 - Ask it to hide output that could hold secrets.
 - Ask it to pass secrets and earlier output with `stdin` and `secretCaptures`, never by putting them in a command, so you do not copy them from step to step.
 - Ask it to use Make a secret (`generate`) for a new password and Ask for a secret (`ask`) for a token another site shows, instead of steps that say "make a password" or "paste the token into OpenBao".
+- Ask it to end the runbook with a Finish step: the last step, with no command, titled "Finish ..." (for example "Finish the certificate change"), whose body says only "Mark this step done." Done on it closes the runbook (1.4.16), so the person does not also press **Mark done**. An agent step is never a Finish step.
 - Ask it to set `owner` with its task, and to make its own work agent steps (`"owner": "agent"`) instead of steps that say "tell the agent". With notifications on, the agent hears when it is its turn; without them it can poll `list_events`.

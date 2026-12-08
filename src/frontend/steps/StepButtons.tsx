@@ -116,6 +116,7 @@ export function StepButtons({
   sendRefused,
   notYet,
   waitLeft,
+  finish,
 }: {
   step: Step;
   runbookOpen: boolean;
@@ -137,6 +138,8 @@ export function StepButtons({
   /** The step's wait timer still runs. */
   notYet: boolean;
   waitLeft: number;
+  /** The runbook's Finish step: Done closes the runbook (1.4.16). */
+  finish: boolean;
 }) {
   const { t } = useTranslation();
   const [skipping, setSkipping] = useState(false);
@@ -251,6 +254,7 @@ export function StepButtons({
               <OutcomeButtons
                 attr="data-manual"
                 disabled={busy}
+                doneLabel={finish ? t("finish.done") : undefined}
                 onOutcome={(outcome) => actions.manual(step, outcome, note)}
               />
             )}

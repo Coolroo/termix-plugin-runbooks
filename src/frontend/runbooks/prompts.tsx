@@ -20,7 +20,13 @@ import { MAX_SENT_NOTE } from "../../shared/limits";
 import { stepLabel } from "../../shared/steps";
 import type { Translate } from "../../shared/step-kinds";
 import { CodeBlock } from "../ui/ui";
-import { describeStdin, formatTime, formatWait, hostLabel } from "../ui/format";
+import {
+  blockingText,
+  describeStdin,
+  formatTime,
+  formatWait,
+  hostLabel,
+} from "../ui/format";
 import { CapturesList, ChecksList, checksWords } from "../steps/ChecksList";
 import { scheduleText } from "../steps/Attempts";
 import {
@@ -297,6 +303,65 @@ export function EarlyStartPrompt({ request }: { request: EarlyRequest }) {
             {t("wait.anyway")}
           </button>
         </>
+      }
+    />
+  );
+}
+
+/** How Done on a Finish step ends (1.4.16); null is Cancel. */
+export type FinishAnswer = "close" | "tick" | null;
+
+type FinishRequest = PromptRequest<{ open: Step[] }, FinishAnswer>;
+
+/**
+ * "2 steps are not done" (1.4.16): Done on the Finish step while other
+ * steps are open. Finish and close the runbook is focused, so Enter closes
+ * it; Only tick this step keeps the runbook open. Esc cancels.
+ */
+export function FinishPrompt({ request }: { request: FinishRequest }) {
+  const { t } = useTranslation();
+  const closeRef = useRef<HTMLButtonElement>(null);
+  usePaneEscape(() => request.resolve(null), {
+    focus: closeRef,
+    restoreFocus: true,
+  });
+  return (
+    <PanePrompt
+      open
+      role="alertdialog"
+      title={t("finish.title", { count: request.open.length })}
+      description={t("finish.hint", { steps: blockingText(request.open) })}
+      onCancel={() => request.resolve(null)}
+      // Three buttons: wider than a question of two, and they wrap on a
+      // phone instead of running past the card's edge.
+      className="max-w-md"
+      actions={
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button
+            size="sm"
+            variant="ghost"
+            data-finish-cancel
+            onClick={() => request.resolve(null)}
+          >
+            {t("common.cancel")}
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            data-finish-tick
+            onClick={() => request.resolve("tick")}
+          >
+            {t("finish.tick")}
+          </Button>
+          <Button
+            ref={closeRef}
+            size="sm"
+            data-finish-close
+            onClick={() => request.resolve("close")}
+          >
+            {t("finish.close")}
+          </Button>
+        </div>
       }
     />
   );
