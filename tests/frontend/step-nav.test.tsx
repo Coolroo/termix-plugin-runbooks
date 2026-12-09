@@ -6,6 +6,7 @@ import {
   registerBarItem,
 } from "../../src/frontend/nav/bar-items";
 import {
+  FINISH_CARD_ID,
   RAIL_MAX,
   RAIL_MIN,
   railSize,
@@ -432,12 +433,21 @@ describe("the rail and the bar", () => {
     ).toBe(locales.nav.go);
   });
 
-  it("says when every step is done, and goes to the top", async () => {
+  it("says when every step is done, and names the Finish card next", async () => {
+    // 1.4.17: the built-in Finish card is left; finish.test.tsx tests it.
     await open(server(3, 3));
-    expect(bar().getAttribute("data-next-bar")).toBe("none");
+    expect(bar().getAttribute("data-next-bar")).toBe(String(FINISH_CARD_ID));
     expect(bar().querySelector("[data-bar-caption]")!.textContent).toBe(
       "All 3 steps done",
     );
+    expect(bar().querySelector("[data-bar-title]")!.textContent).toBe(
+      locales.finish.card.title,
+    );
+  });
+
+  it("goes to the top of a closed runbook", async () => {
+    await open(server(3, 3, "done"));
+    expect(bar().getAttribute("data-next-bar")).toBe("none");
     const scroller = document.querySelector(
       "[data-runbook-scroll]",
     ) as HTMLElement;

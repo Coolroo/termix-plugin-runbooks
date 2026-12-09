@@ -20,6 +20,7 @@ import { Button, EmptyState } from "@termix-ssh/plugin-sdk/ui";
 import { stepLabel, stepRef } from "../../shared/steps";
 import { Markdown } from "../ui/Markdown";
 import { StepCard } from "../steps/StepCard";
+import { FinishCard } from "../steps/FinishCard";
 import { buttonForKey, pressedKey } from "../nav/bar-items";
 import { StepRail, useNavSteps, useStepNav } from "../nav/StepNav";
 import { NextStepBar, useBarContext } from "../nav/NextStepBar";
@@ -64,7 +65,7 @@ export function RunbookDetail({
   const shellRef = useRef(shell);
   shellRef.current = shell;
 
-  const { actions, early, sending, finishing } = useStepActions(
+  const { actions, early, sending, finishing, finishRunbook } = useStepActions(
     app,
     kit,
     shellRef,
@@ -287,23 +288,34 @@ export function RunbookDetail({
               <EmptyState title={t("runbook.noSteps")} />
             )}
             <div className="flex flex-col gap-3">
-              {navSteps.steps.map((item) => (
-                <StepCard
-                  key={item.step.id}
-                  nav={item}
-                  isNext={item.index === navSteps.nextIndex}
-                  runbookOpen={open}
-                  busy={busy}
-                  actions={actions}
-                  secrets={(runbook.secrets ?? []).filter(
-                    (secret) => secret.step === stepRef(item.step),
-                  )}
-                  canSendToAgent={Boolean(runbook.canSendToAgent)}
-                  values={values}
-                  lastRunEnd={lastRunEnd}
-                  isVisible={isVisible}
-                />
-              ))}
+              {navSteps.steps.map((item) =>
+                item.builtIn ? (
+                  <FinishCard
+                    key={item.step.id}
+                    nav={item}
+                    isNext={item.index === navSteps.nextIndex}
+                    runbook={runbook}
+                    busy={busy}
+                    onDone={finishRunbook}
+                  />
+                ) : (
+                  <StepCard
+                    key={item.step.id}
+                    nav={item}
+                    isNext={item.index === navSteps.nextIndex}
+                    runbookOpen={open}
+                    busy={busy}
+                    actions={actions}
+                    secrets={(runbook.secrets ?? []).filter(
+                      (secret) => secret.step === stepRef(item.step),
+                    )}
+                    canSendToAgent={Boolean(runbook.canSendToAgent)}
+                    values={values}
+                    lastRunEnd={lastRunEnd}
+                    isVisible={isVisible}
+                  />
+                ),
+              )}
             </div>
           </div>
         </div>

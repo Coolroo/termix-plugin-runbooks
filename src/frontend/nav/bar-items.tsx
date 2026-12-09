@@ -17,16 +17,19 @@ import { Button, PluginIcon, cn } from "@termix-ssh/plugin-sdk/ui";
 import type { Translate } from "../../shared/step-kinds";
 import { KindChip, kindStyle } from "../kinds/kinds";
 import { SectionLabel } from "../ui/ui";
-import type { NavStep, StepsInView } from "./StepNav";
+import type { NavItem, StepsInView } from "./StepNav";
 import type { Runbook } from "../api-types";
 
 /** What every bar item gets: the runbook, its next step, the view, actions. */
 export interface BarContext {
   runbook: Runbook;
-  /** The next step, or null when every step ended or the runbook is closed. */
-  next: NavStep | null;
-  /** Every step, as the rail sees them. */
-  steps: NavStep[];
+  /**
+   * The next step; the built-in Finish card when every step ended (1.4.17);
+   * null when the runbook is closed, or ends with a Finish step that ended.
+   */
+  next: NavItem | null;
+  /** Every step, then the built-in Finish card, as the rail sees them. */
+  steps: NavItem[];
   /** The steps on screen, or null before the first layout. */
   view: StepsInView | null;
   /** The next step's card is on screen. */
@@ -174,7 +177,8 @@ export function BarItemView({ item, ctx }: { item: BarItem; ctx: BarContext }) {
 function caption(ctx: BarContext): string {
   const { runbook, next, onScreen, t } = ctx;
   const { done, total } = runbook.progress;
-  if (!next) {
+  // Only the built-in Finish card is left (1.4.17): every step ended.
+  if (!next || next.builtIn) {
     return runbook.status === "open"
       ? t("nav.allDone", { total })
       : t("nav.closed", { status: t(`runbook.status.${runbook.status}`) });

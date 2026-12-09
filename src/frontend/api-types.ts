@@ -21,6 +21,7 @@ export type {
   Run,
   RunRecord,
   Runbook,
+  RunbookClosed,
   RunbookListEntry,
   RunbookOwner,
   RunbookStatus,

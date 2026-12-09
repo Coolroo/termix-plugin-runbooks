@@ -97,7 +97,10 @@ const SUCCESS = "oklch(72.3% 0.219 149.579)";
 /** The kind a step gets when no other kind matches. */
 export const FALLBACK_KIND = "app";
 
-/** The Finish step's kind: Done on it closes the runbook (1.4.16). */
+/**
+ * The Finish step's kind: Done on it closes the runbook (1.4.16). The
+ * page's built-in Finish card (1.4.17) has it too.
+ */
 export const FINISH_KIND = "finish";
 
 export const BUILT_IN_KINDS: StepKind[] = [
@@ -340,6 +343,15 @@ export function isFinishStep(
     kindOf(steps[index], { last: index === steps.length - 1 }).id ===
     FINISH_KIND
   );
+}
+
+/**
+ * Whether the page ends the runbook with its built-in Finish card (1.4.17):
+ * every runbook with steps does, unless its last step is a Finish step of
+ * its own. The card is not a step: the server never stores or counts it.
+ */
+export function endsWithFinishCard(steps: readonly KindStep[]): boolean {
+  return steps.length > 0 && !isFinishStep(steps, steps.length - 1);
 }
 
 // --- Colors ---------------------------------------------------------------

@@ -39,7 +39,8 @@ import { StepButtons, type StepActions } from "./StepButtons";
 import { useStepText } from "./step-text";
 import type { Step, SecretState } from "../api-types";
 
-const STATUS_TONE = {
+/** The badge tone of each step status; the built-in Finish card uses it too. */
+export const STATUS_TONE = {
   pending: "muted",
   done: "success",
   failed: "destructive",

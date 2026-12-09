@@ -103,7 +103,7 @@ Press **Done** or **Failed**. The note in the step's Notes box goes with it. **S
 
 ## How do I finish a runbook?
 
-Press **Done · closes the runbook** on its last step, the Finish step: it ticks the step and marks the runbook done (1.4.16). While other steps are still open, Runbooks asks first: **Finish and close the runbook**, or **Only tick this step** to keep it open. A runbook with no Finish step closes with **Mark done** at the top.
+Press **Done · closes the runbook** on the **Finish** card after its last step: it marks the runbook done (1.4.17). If an agent ended the runbook with a Finish step of its own, the card is not there: press the same button on that step, which ticks the step too (1.4.16). While other steps are still open, Runbooks asks first: **Finish and close the runbook**, or Cancel. On a Finish step you can also choose **Only tick this step** to keep the runbook open. **Mark done** at the top closes a runbook too.
 
 ## Why can't I run a step that says "Waiting for the agent"?
 

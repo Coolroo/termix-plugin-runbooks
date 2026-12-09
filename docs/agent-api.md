@@ -94,7 +94,9 @@ A step that has run is history: changing it, removing it, or putting a step befo
 
 ### The Finish step
 
-End a runbook with a Finish step: the last step, with no command and no host, and a title that starts with "Finish" (for example "Finish the certificate change"). Tell the person only to tick it: its body says "Mark this step done." Done on it also marks the runbook done (1.4.16), as the person's **Mark done** does: you get one `runbook-done` event with reason `done`, and the runbook's captured secrets are deleted. While other steps are still open, the person chooses first: close the runbook, or only tick the step (the runbook stays open, and no event is sent). Failed on it closes nothing. An agent step (`"owner": "agent"`) is never a Finish step, and `complete_step` never closes a runbook: use `PATCH /runbooks/{id}` with `status` for that.
+Runbooks ends every runbook with a Finish card (1.4.17), so you need no Finish step. The card is not a step: it is only on the person's page, no answer lists it, and it changes no step number, `progress`, add or amendment. Done on it marks the runbook done, as the person's **Mark done** does: you get one `runbook-done` event with reason `done`, and the runbook's captured secrets are deleted. While steps are still open (pending, and needed), the person confirms first, or cancels.
+
+Write your own Finish step only when you want your own text there, for example "Finish: the agent closes T-12": the last step, with no command and no host, and a title that starts with "Finish". Its body tells the person only to tick it. Your step then replaces the card. Done on it also marks the runbook done (1.4.16), with the same event. While other steps are still open, the person chooses first: close the runbook, or only tick the step (the runbook stays open, and no event is sent). Failed on it closes nothing. An agent step (`"owner": "agent"`) is never a Finish step, and `complete_step` never closes a runbook: use `PATCH /runbooks/{id}` with `status` for that.
 
 ### Amendments
 
@@ -209,7 +211,7 @@ Runbooks records what happens to a runbook that its agent may want to hear about
 | -------------- | ------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------- |
 | `agent-turn`   | An agent step became the next step: a step ended, was skipped or reopened, or the runbook was reopened |                                                                 |
 | `step-failed`  | A step ended failed, also when a check failed                                                          | `exit`, `check`, `stopped`, `interrupted`, `secret` or `manual` |
-| `runbook-done` | The runbook was marked done or abandoned, also by Done on its Finish step                              | `done` or `abandoned`                                           |
+| `runbook-done` | The runbook was marked done or abandoned, also by Done on its Finish card or Finish step               | `done` or `abandoned`                                           |
 | `sent`         | The person pressed **Send to agent** on a step, maybe with a note                                      |                                                                 |
 | `step-done`    | A step ended done. Recorded only when the runbook's `notify` lists it                                  |                                                                 |
 | `amended`      | An agent amended a step; `stepId` is the new step. Not delivered unless `notify` lists it              | `replace` or `substep`                                          |
@@ -1159,5 +1161,5 @@ Good habits for the prompt:
 - Ask it to hide output that could hold secrets.
 - Ask it to pass secrets and earlier output with `stdin` and `secretCaptures`, never by putting them in a command, so you do not copy them from step to step.
 - Ask it to use Make a secret (`generate`) for a new password and Ask for a secret (`ask`) for a token another site shows, instead of steps that say "make a password" or "paste the token into OpenBao".
-- Ask it to end the runbook with a Finish step: the last step, with no command, titled "Finish ..." (for example "Finish the certificate change"), whose body says only "Mark this step done." Done on it closes the runbook (1.4.16), so the person does not also press **Mark done**. An agent step is never a Finish step.
+- Ask it not to write a Finish step: Runbooks ends every runbook with a Finish card (1.4.17), and Done on it closes the runbook, so the person does not also press **Mark done**. Only when it wants its own text there (for example "Finish: the agent closes T-12") does it end with its own step titled "Finish ...", with no command, which replaces the card. An agent step is never a Finish step.
 - Ask it to set `owner` with its task, and to make its own work agent steps (`"owner": "agent"`) instead of steps that say "tell the agent". With notifications on, the agent hears when it is its turn; without them it can poll `list_events`.
