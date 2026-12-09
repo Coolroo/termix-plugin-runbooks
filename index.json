@@ -4,7 +4,7 @@
   "name": "Coolroo Plugins",
   "apiVersion": 1,
   "publicKey": "ugy5pNjobUFpYKk3hLVBBeYiKvfEwYvVxUmjD2YbA+E=",
-  "updatedAt": "2026-12-08T04:35:56.000Z",
+  "updatedAt": "2026-12-09T01:03:15.000Z",
   "plugins": [
     {
       "id": "runbooks",
@@ -39,6 +39,31 @@
       "docs": "https://github.com/Coolroo/termix-plugin-runbooks/tree/main/docs",
       "versions": [],
       "gated": [
+        {
+          "version": "1.4.17",
+          "api": "1",
+          "url": "https://github.com/Coolroo/termix-plugin-runbooks/releases/download/v1.4.17/runbooks-1.4.17.tmxplug",
+          "sha256": "e57ff3afc6a6d7f8697d82ba7fa6675e9c137e0ed9445fe2a8ea214e4cb36c51",
+          "signature": "LgylIm5IhEl/v2kFHG3nP5Lyp2OhLdHmipMl29Vp/qC7rHcEtEChIK7pIwE/OjoVu5nWTSfRLpg98qDResbACQ==",
+          "size": 1306862,
+          "capabilities": [
+            "db:own",
+            "network:serve",
+            "ui:surface",
+            "hosts:read",
+            "ssh:connect",
+            "credentials:use",
+            "network:outbound",
+            "secrets:own"
+          ],
+          "engine": {
+            "api": "^1.13",
+            "termix": ">=26.11.0"
+          },
+          "releaseNotesUrl": "https://github.com/Coolroo/termix-plugin-runbooks/releases/tag/v1.4.17",
+          "notes": "### Added\n\n- **Every runbook ends with a Finish card** (f-fecad891; the owner, 2026-12-08). Agents no longer write a Finish step. The runbook page shows a Finish card after the last step of every runbook, old runbooks too, with the Finish kind's flag and color and **Mark this step done to close the runbook.** It is not a stored step: no migration, and step numbers, `progress`, adds and amendments do not change. A runbook whose last step already is a Finish step shows no card. **Done · closes the runbook** on the card marks the runbook done through the status route, as **Mark done** does: one `runbook-done` event, and the captured secrets are deleted. While steps are open (pending, and needed, counted as for a Finish step), the page asks first: **Finish and close the runbook** or Cancel; the card has no step to only tick.\n- When no step is left to do, the bar names the Finish card: **Go to step** (N) goes to it, and the rail shows it as its last dot. The caption and the progress line keep the server's numbers; the rail's later count does not count the card. On a done runbook the card is done and says who marked the runbook done, and when; on an abandoned runbook it is not done, as the open steps are. Reopen makes it not done again. The page's runbook (`GET /runbooks/{id}` for the person) has `closed: { by, at }` from the newest `runbook-done` event, or null; agent answers do not change. docs/index.md \"Finish a runbook\", docs/faq.md.\n\n### Changed\n\n- create_runbook's help says how a Finish step closes the runbook, and now that Runbooks ends every runbook with a Finish card: an agent writes its own last step titled \"Finish ...\" only for its own text (for example \"Finish: the agent closes T-12\"), and that step replaces the card. docs/agent-api.md \"The Finish step\" and the habits for agents say the same.",
+          "publishedAt": "2026-12-09T01:03:15Z"
+        },
         {
           "version": "1.4.16",
           "api": "1",
