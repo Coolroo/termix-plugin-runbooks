@@ -16,6 +16,7 @@ import { isSshHost } from "../../shared/hosts";
 import { SectionLabel, ShownOnce } from "../ui/ui";
 import { formatTime } from "../ui/format";
 import { errorMessage, type TokenInfo } from "../api-types";
+import { useAddresses } from "./use-address";
 
 /**
  * Ticks for the hosts a token may use, from the SSH hosts the person can
@@ -69,8 +70,10 @@ function HostPicker({
   );
 }
 
-export function TokensView({ baseUrl }: { baseUrl: string }) {
+export function TokensView() {
   const { t } = useTranslation();
+  // From the server: a frame has no address of its own (1.4.18).
+  const { agentApi } = useAddresses();
   const api = usePluginApi();
   const confirm = useConfirm();
   const { hosts: allHosts } = useHosts();
@@ -163,7 +166,7 @@ export function TokensView({ baseUrl }: { baseUrl: string }) {
       <div className="text-xs">
         <SectionLabel>{t("tokens.endpoints")}</SectionLabel>
         <pre className="mt-1 overflow-x-auto border border-border bg-muted/40 p-2 font-mono">
-          {`${baseUrl}/agent/runbooks\n${baseUrl}/agent/mcp`}
+          {`${agentApi}/agent/runbooks\n${agentApi}/agent/mcp`}
         </pre>
       </div>
 

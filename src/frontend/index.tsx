@@ -32,8 +32,11 @@ export function activate(app: TermixApp): void {
   // A color per kind of step (1.4.1), for everyone and for each person.
   app.registerSettingsComponent("step-colors", AdminStepColors);
   app.registerSettingsComponent("step-colors-user", UserStepColors);
-  // A runbook link went through the full-screen view to the app: open the
-  // Runbooks tab on it once the shell has its tabs back.
+  // A runbook link's "Open in Termix" noted a runbook: open the Runbooks tab
+  // on it once the shell has its tabs back. Under plugin API 2 every view
+  // frame runs activate too, so only the background frame (or the page,
+  // where there are no frames) takes the note (1.4.18).
+  if (app.frame?.role === "view") return;
   app.tabs.onReady(() => {
     const runbookId = takePendingRunbook();
     if (runbookId === null) return;
@@ -41,4 +44,8 @@ export function activate(app: TermixApp): void {
       data: { runbookId, requestedAt: Date.now() },
     });
   });
+  // In a frame, Termix starts a plugin's background frame at boot only when
+  // it keeps working on its own. Listening to the tabs makes it so: the app
+  // that "Open in Termix" opened then takes the note at once (1.4.18).
+  if (app.frame) app.tabs.onChange(() => {});
 }

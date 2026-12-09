@@ -13,32 +13,18 @@ import {
 } from "@termix-ssh/plugin-sdk/frontend";
 import { BackButton, Button, PanelShell } from "@termix-ssh/plugin-sdk/ui";
 import { toast } from "sonner";
+import { ListChecks } from "lucide-react";
 import { parseRunbookId } from "./deep-link";
 import { TokensView } from "../agents/TokensView";
 import { KindColorsProvider } from "../kinds/kinds";
 import { RunbookList } from "./RunbookList";
 import { RunbookDetail } from "./RunbookDetail";
 
-export function RunbooksIcon(props: { className?: string }) {
-  return (
-    <svg
-      {...props}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="m3 17 2 2 4-4" />
-      <path d="m3 7 2 2 4-4" />
-      <path d="M13 6h8" />
-      <path d="M13 12h8" />
-      <path d="M13 18h8" />
-    </svg>
-  );
-}
+/**
+ * The Runbooks icon. Plugin API 2 draws a registered icon in the shell by its
+ * Lucide name, so it is Lucide's ListChecks (1.4.18), the manifest's icon.
+ */
+export const RunbooksIcon = ListChecks;
 
 type View =
   { kind: "list" } | { kind: "runbook"; id: number } | { kind: "tokens" };
@@ -84,9 +70,7 @@ export function createRunbooksTab(app: TermixApp) {
       );
       leading = <BackButton onClick={() => setView({ kind: "list" })} />;
     } else if (view.kind === "tokens") {
-      body = (
-        <TokensView baseUrl={`${window.location.origin}/plugin-api/runbooks`} />
-      );
+      body = <TokensView />;
       leading = <BackButton onClick={() => setView({ kind: "list" })} />;
     } else {
       body = (

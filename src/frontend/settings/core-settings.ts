@@ -10,14 +10,23 @@
  * sends core's auth (the session cookie, and the desktop app's headers):
  * its path steps out of /plugin-api/runbooks/ with two "..", which the
  * browser resolves before it sends the request.
+ *
+ * Under plugin API 2 (1.4.18) the page is a frame, and the shell sends a
+ * frame's core requests for it with the person's login, but only those on
+ * a short list: GET /plugins and the plugin's OWN settings
+ * (/plugins/runbooks/settings/admin|user, Termix 26.12.0
+ * frame-core-rules.json). So a step that changes Runbooks itself still
+ * applies; one that changes another plugin asks the person to set the
+ * values by hand.
  */
 
 import type { TermixApp } from "@termix-ssh/plugin-sdk/frontend";
-import type {
-  CoreRead,
-  CoreSettingsField,
-  JsonValue,
-  SettingsScope,
+import {
+  SELF_PLUGIN,
+  type CoreRead,
+  type CoreSettingsField,
+  type JsonValue,
+  type SettingsScope,
 } from "../../shared/settings";
 
 /**
@@ -52,15 +61,18 @@ export interface CoreSettings {
 const settingsPath = (plugin: string, scope: SettingsScope) =>
   `plugins/${encodeURIComponent(plugin)}/settings/${scope}`;
 
-/** Whether the page runs in a frame, as under plugin API 2. */
-function inFrame(): boolean {
-  try {
-    return window.self !== window.top;
-  } catch {
-    // A frame of another origin may not even read window.top.
-    return true;
-  }
-}
+/** Where the page runs; replaceable in tests (jsdom is never a frame). */
+export const page = {
+  /** Whether the page runs in a frame, as under plugin API 2. */
+  inFrame(): boolean {
+    try {
+      return window.self !== window.top;
+    } catch {
+      // A frame of another origin may not even read window.top.
+      return true;
+    }
+  },
+};
 
 export function coreSettings(fetch: TermixApp["fetch"]): CoreSettings {
   /** One request to core: its status and JSON body, or CoreUnreachable. */
@@ -68,7 +80,6 @@ export function coreSettings(fetch: TermixApp["fetch"]): CoreSettings {
     path: string,
     init: RequestInit = {},
   ): Promise<{ status: number; body: Record<string, unknown> | unknown[] }> {
-    if (inFrame()) throw new CoreUnreachable("in a frame");
     let response: Response;
     try {
       // app.fetch sends the session cookie (credentials "include", as
@@ -101,8 +112,16 @@ export function coreSettings(fetch: TermixApp["fetch"]): CoreSettings {
     };
   }
 
+  /** A frame reaches only Runbooks' own settings through the shell. */
+  function reachable(plugin: string): void {
+    if (plugin !== SELF_PLUGIN && page.inFrame()) {
+      throw new CoreUnreachable("another plugin's settings, from a frame");
+    }
+  }
+
   return {
     async read(plugin, scope) {
+      reachable(plugin);
       const list = await call("plugins");
       if (list.status !== 200 || !Array.isArray(list.body)) {
         throw new CoreUnreachable(`core's plugin list (${list.status})`);
@@ -132,6 +151,7 @@ export function coreSettings(fetch: TermixApp["fetch"]): CoreSettings {
     },
 
     async write(plugin, scope, values) {
+      reachable(plugin);
       const answer = await call(settingsPath(plugin, scope), {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
