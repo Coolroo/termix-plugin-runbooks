@@ -194,7 +194,7 @@ export function registerRunRoutes(router: Router, kit: PersonKit): void {
           runbookId: step.runbookId,
           startedAt,
         });
-        // Started inside the request, through ctx.asUser, so it keeps
+        // Started inside the request, through keepActing, so it keeps
         // acting as this person after the answer (plugin API 2, 1.4.18).
         const by = actor();
         record.done = keepActing(ctx, by, () =>

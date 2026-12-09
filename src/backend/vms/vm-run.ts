@@ -322,7 +322,7 @@ export function createVmRunner(kit: PersonKit, haw: Haw) {
         runbookId: step.runbookId,
         startedAt,
       });
-      // Through ctx.asUser, so the wait keeps acting as this person after
+      // Through keepActing, so the wait keeps acting as this person after
       // the answer (plugin API 2, 1.4.18).
       const by = actor();
       record.done = keepActing(ctx, by, () =>

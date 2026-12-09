@@ -10,6 +10,9 @@
  * its own (a callback's, 10 minutes) and needs no capability for it, since
  * the person does not change. Under plugin API 1 it only runs `fn`.
  *
+ * This is the one place Runbooks calls ctx.asUser, and only for the person
+ * acting now: it never acts as anyone else (T-032, no users:impersonate).
+ *
  * The token still ends 10 minutes after the work starts: what a run records
  * later than that is lost (docs/security.md, "Plugin API 2").
  */
@@ -21,5 +24,10 @@ export function keepActing<T>(
   userId: string,
   fn: () => Promise<T>,
 ): Promise<T> {
+  if (!userId || ctx.currentActor() !== userId) {
+    return Promise.reject(
+      new Error("Runbooks goes on only as the person acting now"),
+    );
+  }
   return ctx.asUser(userId, fn) as Promise<T>;
 }

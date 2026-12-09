@@ -365,7 +365,7 @@ export function createSequenceRunner(kit: PersonKit) {
       startedAt,
     });
     record.sequence = true;
-    // Started inside the request, through ctx.asUser, so it keeps acting
+    // Started inside the request, through keepActing, so it keeps acting
     // as this person after the answer: every item, delay, attempt and
     // access check (plugin API 2, 1.4.18).
     record.done = keepActing(ctx, target.by, () =>

@@ -26,15 +26,45 @@ describe("no impersonation", () => {
   });
 
   it("has no backend code that acts as a named user", () => {
+    // 1.4.18: core/acting.ts calls ctx.asUser, for the person acting now
+    // only (plugin API 2 gives work after an answer a token of its own).
+    const acting = join(pluginDir, "src", "backend", "core", "acting.ts");
     const files = sources(join(pluginDir, "src", "backend"));
     expect(files.length).toBeGreaterThan(10);
-    const found = files.flatMap((file) =>
-      readFileSync(file, "utf8")
-        .split("\n")
-        .map((line, index) => ({ file, line: index + 1, text: line }))
-        .filter(({ text }) => /\basUser\b|\bissueUserToken\b/.test(text)),
-    );
+    const found = files
+      .filter((file) => file !== acting)
+      .flatMap((file) =>
+        readFileSync(file, "utf8")
+          .split("\n")
+          .map((line, index) => ({ file, line: index + 1, text: line }))
+          .filter(({ text }) => /\basUser\b|\bissueUserToken\b/.test(text)),
+      );
     expect(found).toEqual([]);
+    const calls = readFileSync(acting, "utf8").match(/ctx\.asUser\(/g) ?? [];
+    expect(calls).toHaveLength(1);
+  });
+
+  it("goes on after an answer only as the person acting now", async () => {
+    const { keepActing } = await import("../../src/backend/core/acting");
+    const asUser: string[] = [];
+    const ctx = (actor: string | undefined) =>
+      ({
+        currentActor: () => actor,
+        asUser: async (userId: string, fn: () => Promise<unknown>) => {
+          asUser.push(userId);
+          return fn();
+        },
+      }) as never;
+    await expect(
+      keepActing(ctx("alice"), "alice", async () => "ran"),
+    ).resolves.toBe("ran");
+    await expect(
+      keepActing(ctx("alice"), "bob", async () => "ran"),
+    ).rejects.toThrow(/only as the person acting now/);
+    await expect(
+      keepActing(ctx(undefined), "bob", async () => "ran"),
+    ).rejects.toThrow(/only as the person acting now/);
+    expect(asUser).toEqual(["alice"]);
   });
 });
 
