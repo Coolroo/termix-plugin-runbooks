@@ -89,13 +89,17 @@ export function createPersonKit(
 
   /** The runbook as the page shows it. */
   async function showRunbook(bundle: RunbookBundle) {
-    const sent = (
-      await store.listEvents({
-        runbookId: bundle.runbook.id,
-        limit: 1000,
-        order: "newest",
-      })
-    ).filter((event) => event.type === "sent");
+    const events = await store.listEvents({
+      runbookId: bundle.runbook.id,
+      limit: 1000,
+      order: "newest",
+    });
+    const sent = events.filter((event) => event.type === "sent");
+    // 1.4.17: the newest runbook-done event says who closed it and when.
+    const closed =
+      bundle.runbook.status === "open"
+        ? null
+        : (events.find((event) => event.type === "runbook-done") ?? null);
     // Secret steps (1.4.2) need the service connected, not only there.
     const secretSteps = bundle.steps.some((step) => step.generate || step.ask);
     const readiness = secretSteps ? await secrets.readiness() : null;
@@ -106,6 +110,7 @@ export function createPersonKit(
       noSecrets: NO_SECRETS,
       notifyEnabled: await notify.enabled(),
       sent,
+      closed,
       ...(readiness
         ? {
             secretsReady: readiness.ready,

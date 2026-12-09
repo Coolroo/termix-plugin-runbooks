@@ -84,9 +84,21 @@ export function useStepActions(
   >();
   /** The open question before Done on a Finish step (1.4.16), if any. */
   const [finishing, askFinish] = usePromptRequest<
-    { open: Step[] },
+    { open: Step[]; canTick: boolean },
     FinishAnswer
   >();
+
+  /**
+   * The steps Done on a Finish step or the built-in Finish card asks about
+   * (1.4.16): pending and needed, but `except`.
+   */
+  const openSteps = (except: number | null) =>
+    (runbook?.steps ?? []).filter(
+      (each) =>
+        each.id !== except &&
+        each.status === "pending" &&
+        !each.condition?.notNeeded,
+    );
 
   /**
    * Done on the runbook's Finish step closes the runbook (1.4.16). While
@@ -101,17 +113,28 @@ export function useStepActions(
     const steps = runbook?.steps ?? [];
     const index = steps.findIndex((each) => each.id === step.id);
     if (outcome !== "done" || !isFinishStep(steps, index)) return {};
-    const open = steps.filter(
-      (each) =>
-        each.id !== step.id &&
-        each.status === "pending" &&
-        !each.condition?.notNeeded,
-    );
+    const open = openSteps(step.id);
     if (open.length === 0) return {};
-    const answer = await askFinish({ open });
+    const answer = await askFinish({ open, canTick: true });
     if (answer === null) return null;
     return answer === "tick" ? { keepOpen: true } : {};
   };
+
+  /**
+   * Done on the built-in Finish card (1.4.17) marks the runbook done, as
+   * Mark done does. While steps are open it asks first, as Done on a
+   * Finish step does, without Only tick this step: the card is no step.
+   */
+  const finishRunbook = () =>
+    void withBusy(async () => {
+      if (!runbook) return;
+      const open = openSteps(null);
+      if (open.length > 0) {
+        const answer = await askFinish({ open, canTick: false });
+        if (answer !== "close") return;
+      }
+      await postAndShow(`/runbooks/${runbook.id}/status`, { status: "done" });
+    });
 
   /**
    * Asks before a start while the step's wait timer runs: one question,
@@ -639,5 +662,5 @@ export function useStepActions(
     },
   };
 
-  return { actions, early, sending, finishing };
+  return { actions, early, sending, finishing, finishRunbook };
 }

@@ -41,9 +41,10 @@ export function NextStepBar({ ctx }: { ctx: BarContext }) {
   const { next, steps, view, wide } = ctx;
   const { done, total } = ctx.runbook.progress;
   // Steps not needed have ended too; with no step left (the caption says
-  // all done), the line runs to the end, past a failed step.
+  // all done), the line runs to the end, past a failed step. The built-in
+  // Finish card (1.4.17) is not a step: the numbers are the server's.
   const ended =
-    !next && ctx.runbook.status !== "abandoned"
+    (!next || next.builtIn) && ctx.runbook.status !== "abandoned"
       ? total
       : done + (ctx.runbook.progress.notNeeded ?? 0);
   const share = (part: number) =>

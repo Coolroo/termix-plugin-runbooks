@@ -1,7 +1,7 @@
 {
   "name": "termix-plugin-runbooks",
   "private": true,
-  "version": "1.4.16",
+  "version": "1.4.17",
   "type": "module",
   "scripts": {
     "build": "termix-plugin build",

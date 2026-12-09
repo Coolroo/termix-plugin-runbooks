@@ -31,13 +31,13 @@ An agent can also give you a link to a runbook, like `https://<your Termix addre
 
 A runbook shows its summary, its values and its steps in order. Each step shows its kind, so you see at a glance who does it and how (1.4.1):
 
-| Kind           | When                                                             | Color     | Icon          | Label              |
-| -------------- | ---------------------------------------------------------------- | --------- | ------------- | ------------------ |
-| Run here       | a command and a host                                             | green     | Play          | Run on <host>      |
-| Lead's step    | the agent does it                                                | cool blue | Bot           | <agent>'s step     |
-| Outside Termix | a command and where to run it                                    | amber     | External link | Run outside Termix |
-| In an app      | no command: you click through a page or check something by eye   | violet    | Mouse pointer | Do it yourself     |
-| Finish         | the last step, with no command, whose title starts with "Finish" | neutral   | Flag          | Finish             |
+| Kind           | When                                                                                                                       | Color     | Icon          | Label              |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------- | --------- | ------------- | ------------------ |
+| Run here       | a command and a host                                                                                                       | green     | Play          | Run on <host>      |
+| Lead's step    | the agent does it                                                                                                          | cool blue | Bot           | <agent>'s step     |
+| Outside Termix | a command and where to run it                                                                                              | amber     | External link | Run outside Termix |
+| In an app      | no command: you click through a page or check something by eye                                                             | violet    | Mouse pointer | Do it yourself     |
+| Finish         | the last step, with no command, whose title starts with "Finish"; the Finish card that ends a runbook without one (1.4.17) | neutral   | Flag          | Finish             |
 
 Two chips can go on any kind: **Secret** (a lock: the step captures a secret or reads one on its standard input) and **Wait** (a clock: the step has a wait timer).
 
@@ -160,14 +160,16 @@ To go back to a replaced step, skip its fixed version first, then **Reopen** the
 
 ### Finish a runbook
 
-A runbook's last step is often a Finish step: its title starts with "Finish" and it has no command. Its button says **Done · closes the runbook**: one press ticks the step and marks the runbook done, as **Mark done** at the top does, and deletes the secrets the runbook captured (1.4.16).
+Every runbook ends with a **Finish** card after its last step (1.4.17), old runbooks too. It is not a step: it has no number, and the step counts and the progress line do not count it. Its button says **Done · closes the runbook**: one press marks the runbook done, as **Mark done** at the top does, and deletes the secrets the runbook captured. When every step has ended, the bar names the Finish card, **Go to step** (N) goes to it, and the rail shows it as the last dot. A done runbook's card shows who marked the runbook done, and when. An abandoned runbook's card is not done, as its open steps are not.
+
+An agent can end a runbook with a Finish step of its own instead, to put its own words there: the last step, with no command, whose title starts with "Finish". The runbook then has no Finish card. Done on that step ticks the step and marks the runbook done (1.4.16).
 
 While other steps are still open (pending, and needed), Runbooks asks first, with the number of steps not done:
 
-- **Finish and close the runbook** (the default: Enter) ticks the step and closes the runbook. The open steps stay as they are.
-- **Only tick this step** ticks it and keeps the runbook open, so you can come back to the open steps.
+- **Finish and close the runbook** (the default: Enter) closes the runbook, and on a Finish step ticks the step too. The open steps stay as they are.
+- **Only tick this step**, on a Finish step only, ticks it and keeps the runbook open, so you can come back to the open steps. The Finish card has no step to tick.
 
-Done, failed, skipped and replaced steps, and steps that are not needed, are not open. **Failed** on a Finish step does not close the runbook. **Reopen** at the top, or on the Finish step, changes nothing else.
+Done, failed, skipped and replaced steps, and steps that are not needed, are not open. **Failed** on a Finish step does not close the runbook. **Reopen** at the top, or on the Finish step, changes nothing else; the Finish card is then not done again.
 
 ### When Termix asks again
 

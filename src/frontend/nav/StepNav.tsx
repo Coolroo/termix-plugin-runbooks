@@ -12,18 +12,25 @@
 
 import { useCallback, useEffect, useState, type RefObject } from "react";
 import { useTranslation } from "@termix-ssh/plugin-sdk/frontend";
+import { PluginIcon } from "@termix-ssh/plugin-sdk/ui";
 import {
+  endsWithFinishCard,
+  FINISH_KIND,
+  getStepKind,
   kindOf,
   marksOf,
   type KindRunbook,
+  type KindStep,
   type StepKind,
   type StepMark,
+  type Translate,
 } from "../../shared/step-kinds";
 import {
   cardState,
   kindRunbookOf,
   kindStyle,
   useColorFor,
+  type CardState,
 } from "../kinds/kinds";
 import { stepLabel } from "../../shared/steps";
 import type { Runbook, Step } from "../api-types";
@@ -199,12 +206,24 @@ export function useStepNav(
   return { view, wide, height, goTo, toTop };
 }
 
+/** The built-in Finish card's id on the page (1.4.17): no stored step has it. */
+export const FINISH_CARD_ID = -1;
+
 /**
- * One step as the card, the rail and the bar show it: its kind, marks and
- * color, and its card's state.
+ * The built-in Finish card as the rail and the bar read it (1.4.17): not a
+ * stored step. It is done when the runbook is.
  */
-export interface NavStep {
-  step: Step;
+export interface FinishCardStep extends KindStep {
+  id: typeof FINISH_CARD_ID;
+  title: string;
+  status: "pending" | "done";
+  condition: null;
+  command: null;
+  hostId: null;
+}
+
+/** What the card, the rail and the bar read of any item. */
+interface NavBase {
   index: number;
   label: string;
   kind: StepKind;
@@ -217,10 +236,30 @@ export interface NavStep {
   mark: string;
 }
 
-/** Every step of the runbook as a NavStep, and where the next one is. */
+/**
+ * One step as the card, the rail and the bar show it: its kind, marks and
+ * color, and its card's state.
+ */
+export interface NavStep extends NavBase {
+  step: Step;
+  builtIn?: false;
+}
+
+/** The built-in Finish card after the last step (1.4.17). */
+export interface NavFinish extends NavBase {
+  step: FinishCardStep;
+  builtIn: true;
+}
+
+export type NavItem = NavStep | NavFinish;
+
+/**
+ * Every step of the runbook as a NavStep, then the built-in Finish card
+ * when it has one, and where the next item is.
+ */
 export interface NavSteps {
-  steps: NavStep[];
-  /** The next step's index, or -1 when there is none. */
+  steps: NavItem[];
+  /** The next item's index, or -1 when there is none. */
   nextIndex: number;
 }
 
@@ -229,43 +268,72 @@ export interface NavSteps {
  * With `hideNotNeeded` (1.4.6), the steps not needed are left out of the
  * cards, the rail and the bar. A runbook that is done or abandoned has no
  * next step (1.4.14), though a step was left pending when it closed.
+ * The built-in Finish card (1.4.17) comes last, and is next once no step
+ * is left to do.
  */
 export function useNavSteps(
   runbook: Runbook | null,
   hideNotNeeded = false,
 ): NavSteps {
+  const { t } = useTranslation();
   const colorFor = useColorFor();
   if (!runbook) return { steps: [], nextIndex: -1 };
   const nextId = runbook.status === "open" ? runbook.nextStepId : null;
+  // With no step left to do, the built-in Finish card is next (1.4.17).
+  const finishNext = runbook.status === "open" && nextId === null;
+  /** The fields every item works out from its kind and state. */
+  const look = (kind: StepKind, state: CardState) => {
+    const color = colorFor(kind.id);
+    return { kind, color, state, mark: kindStyle.stateColor(state, color) };
+  };
   const all = runbook.steps.map((step, index): NavStep => {
     const kindRunbook = kindRunbookOf(runbook, index);
-    const kind = kindOf(step, kindRunbook);
-    const color = colorFor(kind.id);
-    const state = cardState(step, step.id === nextId);
     return {
       step,
       index,
       label: stepLabel(step),
-      kind,
       marks: marksOf(step, kindRunbook),
       kindRunbook,
-      color,
-      state,
-      mark: kindStyle.stateColor(state, color),
+      ...look(kindOf(step, kindRunbook), cardState(step, step.id === nextId)),
     };
   });
-  const steps = hideNotNeeded
+  const steps: NavItem[] = hideNotNeeded
     ? all
         .filter((item) => !item.step.condition?.notNeeded)
         .map((item, index) => ({ ...item, index }))
     : all;
-  const nextIndex =
-    nextId === null ? -1 : steps.findIndex((item) => item.step.id === nextId);
+  // Not a stored step: the page alone adds it (1.4.17).
+  if (endsWithFinishCard(runbook.steps)) {
+    const step: FinishCardStep = {
+      id: FINISH_CARD_ID,
+      title: t("finish.card.title"),
+      status: runbook.status === "done" ? "done" : "pending",
+      condition: null,
+      command: null,
+      hostId: null,
+    };
+    const kindRunbook = { last: true, agentLabel: runbook.agentLabel };
+    steps.push({
+      step,
+      builtIn: true,
+      index: steps.length,
+      label: "",
+      marks: [],
+      kindRunbook,
+      ...look(
+        getStepKind(FINISH_KIND) ?? kindOf(step, kindRunbook),
+        cardState(step, finishNext),
+      ),
+    });
+  }
+  const nextIndex = steps.findIndex((item) =>
+    item.builtIn ? finishNext : item.step.id === nextId,
+  );
   return { steps, nextIndex };
 }
 
 /** Nothing is left to do on the step: done, skipped, replaced or not needed. */
-function ended(step: Step): boolean {
+function ended(step: Pick<Step, "status" | "condition">): boolean {
   return (
     step.status === "done" ||
     step.status === "skipped" ||
@@ -318,18 +386,32 @@ function RailCount({
   );
 }
 
+/**
+ * What the rail calls an item: "Go to step 3: Restart web", or, for the
+ * built-in Finish card, which has no number, "Go to Finish" (1.4.17).
+ */
+function railName(
+  t: Translate,
+  item: NavItem,
+  key: "nav.goTo" | "nav.pinned",
+): string {
+  return item.builtIn
+    ? t(`${key}Finish`, { title: item.step.title })
+    : t(key, { label: item.label, title: item.step.title });
+}
+
 /** The next step, pinned at the rail's edge when it is outside the window. */
 function PinnedNext({
   item,
   above,
   onGo,
 }: {
-  item: NavStep;
+  item: NavItem;
   above: boolean;
   onGo: () => void;
 }) {
   const { t } = useTranslation();
-  const name = t("nav.pinned", { label: item.label, title: item.step.title });
+  const name = railName(t, item, "nav.pinned");
   const marker = (
     <button
       type="button"
@@ -340,7 +422,15 @@ function PinnedNext({
       className="flex size-7 items-center justify-center rounded-full font-mono text-[10px] font-semibold text-background focus-visible:ring-1 focus-visible:ring-ring"
       style={kindStyle.glow(item.mark)}
     >
-      {item.label}
+      {item.builtIn ? (
+        <PluginIcon
+          name={item.kind.icon}
+          className="size-3.5"
+          aria-hidden="true"
+        />
+      ) : (
+        item.label
+      )}
     </button>
   );
   const gap = (
@@ -409,6 +499,8 @@ export function StepRail({
     onGo(items[target].step.id);
   };
   const hovered = hover !== null ? items[hover] : null;
+  // "↓ 34 later steps" counts steps: the built-in Finish card is none.
+  const later = items.slice(end).filter((item) => !item.builtIn).length;
 
   return (
     <nav
@@ -462,10 +554,7 @@ export function StepRail({
           />
         )}
         {shown.map((item) => {
-          const name = t("nav.goTo", {
-            label: item.label,
-            title: item.step.title,
-          });
+          const name = railName(t, item, "nav.goTo");
           return (
             <li
               key={item.step.id}
@@ -503,7 +592,9 @@ export function StepRail({
               borderColor: hovered.mark,
             }}
           >
-            <span className="font-semibold">{hovered.label}</span>
+            {hovered.label && (
+              <span className="font-semibold">{hovered.label}</span>
+            )}
             <span className="truncate text-muted-foreground">
               {hovered.step.title}
             </span>
@@ -517,7 +608,7 @@ export function StepRail({
           onGo={() => onGo(pinned.step.id, true)}
         />
       )}
-      <RailCount count={count - end} up={false} onClick={() => jump(size)} />
+      <RailCount count={later} up={false} onClick={() => jump(size)} />
     </nav>
   );
 }

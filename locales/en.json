@@ -78,6 +78,8 @@
     "later": "{{count}} later steps",
     "goTo": "Go to step {{label}}: {{title}}",
     "pinned": "Next step {{label}}: {{title}}",
+    "goToFinish": "Go to {{title}}",
+    "pinnedFinish": "Next: {{title}}",
     "next": "Next · step {{label}} of {{total}}",
     "onScreen": "On screen · step {{label}} of {{total}}",
     "failed": "Failed · step {{label}} of {{total}}",
@@ -361,7 +363,14 @@
     "title_other": "{{count}} steps are not done",
     "hint": "Not done yet: {{steps}}. Finish closes the runbook, as Mark done does. Or tick only this step and keep the runbook open.",
     "close": "Finish and close the runbook",
-    "tick": "Only tick this step"
+    "tick": "Only tick this step",
+    "hintCard": "Not done yet: {{steps}}. Finish closes the runbook, as Mark done does.",
+    "card": {
+      "title": "Finish",
+      "body": "Mark this step done to close the runbook.",
+      "closedBy": "Runbook marked done by {{user}} at {{time}}",
+      "closed": "Runbook done"
+    }
   },
   "capture": {
     "from": "Read from the terminal. Change it if you need to, then mark the step done or failed.",
