@@ -67,7 +67,7 @@ export async function activate(ctx: PluginContext) {
   active = live;
   // OpenBao Secrets is optional: without it, steps that use secrets are
   // refused and everything else works.
-  const secrets = createSecrets(ctx);
+  const secrets = await createSecrets(ctx);
   // HAW VM Manager is optional too (1.4.7): without it, VM steps say why
   // they cannot run and everything else works.
   const haw = await createHaw(ctx);
@@ -89,6 +89,11 @@ export async function activate(ctx: PluginContext) {
     // agent router checks the token on every request.
     public: ["/agent/*"],
     publicRateLimit: PUBLIC_RATE_LIMIT,
+    // Plugin API 2 strips Authorization before a request reaches the
+    // plugin's process, unless the router asks for it on its public routes
+    // (1.4.18). Termix never passes its own sessions or API keys there; an
+    // agent's rbk_ token comes through.
+    publicAuthorization: true,
   });
 
   const agent = createAgentRouter(ctx, store, ops, ctx.manifest.version);

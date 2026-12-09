@@ -188,7 +188,7 @@ export function registerSecretRoutes(router: Router, kit: PersonKit): void {
           });
           where = dest.library;
         } else {
-          if (!secrets.appSecrets()) {
+          if (!(await secrets.appSecrets())) {
             await secrets.require();
             throw new InputError(APP_STORE_NEEDS, 409, {
               code: "app-store-unsupported",

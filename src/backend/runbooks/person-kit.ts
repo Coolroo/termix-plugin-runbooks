@@ -102,7 +102,7 @@ export function createPersonKit(
     // VM steps (1.4.7): whether HAW is there; the card asks it the rest.
     const vmSteps = bundle.steps.some((step) => step.vm);
     return personView(bundle, await hostNamer(), {
-      secretsAvailable: secrets.available(),
+      secretsAvailable: await secrets.available(),
       noSecrets: NO_SECRETS,
       notifyEnabled: await notify.enabled(),
       sent,
@@ -110,7 +110,7 @@ export function createPersonKit(
         ? {
             secretsReady: readiness.ready,
             secretsReason: readiness.reason,
-            appSecrets: secrets.appSecrets(),
+            appSecrets: await secrets.appSecrets(),
           }
         : {}),
       userId: actor(),
@@ -405,7 +405,7 @@ export function createPersonKit(
     if (runbook.status === "open" || !secretsPending(runbook, steps)) {
       return false;
     }
-    if (!secrets.available()) return false;
+    if (!(await secrets.available())) return false;
     if (!force && (removeRetryAt.get(runbook.id) ?? 0) > Date.now()) {
       return false;
     }

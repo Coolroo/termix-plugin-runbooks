@@ -907,3 +907,95 @@ describe("VM steps: agents", () => {
     });
   });
 });
+
+describe("VM steps: HAW 1.0.7 waits in the call (haw.vms 1.2.0, 1.4.18)", () => {
+  it("asks HAW to wait for the state and reads nothing itself", async () => {
+    const { s, runbook } = await setup([
+      { ...startBuild, vm: { ...startBuild.vm, waitSeconds: 120 } },
+    ]);
+    s.haw!.version = "1.0.7";
+    s.haw!.settleAfter = 3;
+    const run = await pressAndWait(
+      s,
+      runbook.id,
+      (await stepOf(s, runbook.id, 0)).id,
+    );
+    expect(run.status, run.error).toBe("done");
+    expect(run.captured["build.state"]).toBe("running");
+    expect(s.haw!.waits).toEqual([
+      { method: "start", waitFor: "running", waitSeconds: 120 },
+    ]);
+    // HAW read the VM inside the one call: no show of Runbooks' own.
+    expect(s.haw!.calls.filter((c) => c.method === "show")).toEqual([]);
+  });
+
+  it("asks for at most HAW's 540 s, then reads on itself for the rest", async () => {
+    const { s, runbook } = await setup([
+      { ...startBuild, vm: { ...startBuild.vm, waitSeconds: 600 } },
+    ]);
+    s.haw!.version = "1.1.0";
+    s.haw!.stuck = true;
+    const step = await stepOf(s, runbook.id, 0);
+    const reply = await press(s, runbook.id, step.id);
+    expect(reply.status, JSON.stringify(reply.body)).toBe(200);
+    await vi.waitFor(() => expect(s.haw!.waits).toHaveLength(1));
+    expect(s.haw!.waits[0]).toEqual({
+      method: "start",
+      waitFor: "running",
+      waitSeconds: 540,
+    });
+    // Time is left (600 s): the step's own reads go on.
+    s.haw!.stuck = false;
+    s.haw!.settleAfter = 1;
+    const run = await waitForRun(s, runbook.id, reply.body.run.id);
+    expect(run.status, run.error).toBe("done");
+  });
+
+  it("says the state the VM is in when HAW's wait ran out", async () => {
+    const { s, runbook } = await setup([
+      { ...startBuild, vm: { ...startBuild.vm, waitSeconds: 2 } },
+    ]);
+    s.haw!.version = "1.0.7";
+    s.haw!.stuck = true;
+    const run = await pressAndWait(
+      s,
+      runbook.id,
+      (await stepOf(s, runbook.id, 0)).id,
+    );
+    expect(run.status).toBe("failed");
+    expect(run.error).toBe(
+      "build-1 did not reach running in 2 s; its state is starting",
+    );
+    expect(s.haw!.waits).toEqual([
+      { method: "start", waitFor: "running", waitSeconds: 2 },
+    ]);
+  });
+
+  it("keeps its own reads with a HAW before 1.0.7", async () => {
+    const { s, runbook } = await setup([startBuild]);
+    s.haw!.version = "1.0.6";
+    s.haw!.settleAfter = 2;
+    const run = await pressAndWait(
+      s,
+      runbook.id,
+      (await stepOf(s, runbook.id, 0)).id,
+    );
+    expect(run.status, run.error).toBe("done");
+    expect(s.haw!.waits).toEqual([]);
+    expect(
+      s.haw!.calls.filter((c) => c.method === "show").length,
+    ).toBeGreaterThanOrEqual(2);
+  });
+
+  it("reads the version from HAW's me", async () => {
+    const { hawWaits } = await import("../../src/backend/vms/haw");
+    expect(hawWaits("1.0.7")).toBe(true);
+    expect(hawWaits("1.0.10")).toBe(true);
+    expect(hawWaits("1.1.0")).toBe(true);
+    expect(hawWaits("2.0.0-beta.1")).toBe(true);
+    expect(hawWaits("1.0.6")).toBe(false);
+    expect(hawWaits("0.9.9")).toBe(false);
+    expect(hawWaits(undefined)).toBe(false);
+    expect(hawWaits("x")).toBe(false);
+  });
+});

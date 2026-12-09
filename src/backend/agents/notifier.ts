@@ -26,6 +26,8 @@ const MAX_ATTEMPTS = RETRY_MINUTES.length + 1;
 const DELIVERY_TIMEOUT_MS = 10_000;
 /** How often due deliveries are looked for. */
 const TICK_MS = 30_000;
+/** The delivery job's id in the manifest's sandbox.schedules. */
+export const NOTIFY_JOB = "notify";
 /** Deliveries tried in one go. */
 const BATCH = 20;
 const MAX_ERROR = 200;
@@ -313,7 +315,8 @@ export function createNotifier(
 
     /** Looks for due deliveries every TICK_MS; core clears it on stop. */
     start(): void {
-      ctx.schedule.every(TICK_MS, () => deliverDue());
+      // The id is listed in the manifest's sandbox.schedules (plugin API 2).
+      ctx.schedule.every(TICK_MS, () => deliverDue(), { id: NOTIFY_JOB });
     },
 
     stop(): void {

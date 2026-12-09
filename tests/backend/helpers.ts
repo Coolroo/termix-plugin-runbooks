@@ -162,6 +162,16 @@ export interface TestServer {
   setSftp: (fn: SftpFn) => void;
   /** Phase 3: the SSH server's version string the client keeps. */
   setRemoteVer: (version: string | undefined) => void;
+  /**
+   * The person routes the plugin registered (1.4.18): each method and
+   * path, as Express keeps them. The agent routes (/agent/*) are a
+   * router of their own and not in this list.
+   */
+  routes: () => Array<{ method: string; path: string }>;
+  /** Each ctx.asUser call, by user id (1.4.18: work after an answer). */
+  asUserCalls: string[];
+  /** The options the plugin gave ctx.http.router (1.4.18). */
+  routerOptions: () => { public?: string[]; publicAuthorization?: boolean };
   /** As a signed-in person (default alice). */
   person: (
     method: string,
@@ -213,6 +223,12 @@ export async function startServer(
     settings?: Record<string, unknown>;
     /** Answers ctx.fetch (default: every fetch rejects). */
     fetch?: (url: string, init?: unknown) => Promise<Response>;
+    /**
+     * The plugin process rules of plugin API 2 (1.4.18): declared
+     * schedules and registry keys, plain data across ctx, string route
+     * paths. On unless a test turns it off.
+     */
+    sandbox?: boolean;
   } = {},
 ): Promise<TestServer> {
   const db = await createTestDb(pluginDir);
@@ -247,8 +263,10 @@ export async function startServer(
     },
     ...(options.settings ? { settings: options.settings } : {}),
     ...(options.fetch ? { fetch: options.fetch as never } : {}),
+    sandbox: options.sandbox ?? true,
   });
   mockRef = mock;
+  const asUserCalls: string[] = [];
   const channels: FakeChannel[] = [];
 
   const execCalls: TestServer["execCalls"] = [];
@@ -357,11 +375,47 @@ export async function startServer(
     };
   };
 
+  // Core's ctx.asUser for the person already acting runs `fn` with no
+  // capability (it only gives the work a token of its own); the mock asks
+  // for users:impersonate every time. Work after an answer goes through it
+  // (1.4.18, core/acting.ts).
+  const asUser = mock.ctx.asUser.bind(mock.ctx);
+  (mock.ctx as unknown as { asUser: unknown }).asUser = async (
+    userId: string,
+    fn: () => unknown,
+  ) => {
+    asUserCalls.push(userId);
+    return userId === mock.ctx.currentActor()
+      ? fn()
+      : asUser(userId, fn as never);
+  };
+
+  // What the plugin asked of its router, as core reads it (1.4.18).
+  let routerOptions: { public?: string[]; publicAuthorization?: boolean } = {};
+  const http = mock.ctx.http as unknown as {
+    router: (options?: unknown) => unknown;
+  };
+  const makeRouter = http.router.bind(http);
+  http.router = (options?: unknown) => {
+    routerOptions = (options ?? {}) as typeof routerOptions;
+    return makeRouter(options);
+  };
+
   const { activate } = await import("../../src/backend/index.js");
   await activate(mock.ctx);
 
   const app = express();
   app.use(express.json());
+  // Plugin API 2: core strips Authorization before a request reaches the
+  // plugin process, except on the public routes of a router that asks for
+  // it (publicAuthorization). The agent routes are the public ones.
+  app.use((req, _res, next) => {
+    const publicRoute = /^\/agent(\/|$)/.test(req.path);
+    if (!(publicRoute && routerOptions.publicAuthorization === true)) {
+      delete req.headers.authorization;
+    }
+    next();
+  });
   app.use((req, _res, next) => {
     const user = req.header("x-test-user");
     if (req.header("x-test-api-key")) {
@@ -425,6 +479,27 @@ export async function startServer(
     channels,
     secrets,
     haw,
+    routerOptions: () => routerOptions,
+    asUserCalls,
+    routes: () => {
+      const stack = (
+        router as unknown as {
+          stack: Array<{
+            route?: { path: unknown; methods: Record<string, boolean> };
+          }>;
+        }
+      ).stack;
+      return stack.flatMap((layer) =>
+        layer.route && typeof layer.route.path === "string"
+          ? Object.keys(layer.route.methods)
+              .filter((method) => layer.route!.methods[method])
+              .map((method) => ({
+                method: method.toUpperCase(),
+                path: layer.route!.path as string,
+              }))
+          : [],
+      );
+    },
     person: (method, path, body, opts = {}) =>
       call(
         method,

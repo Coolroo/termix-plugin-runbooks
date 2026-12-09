@@ -1,5 +1,6 @@
 import { createHmac, randomBytes } from "node:crypto";
 import type { MockPluginContext } from "@termix-ssh/plugin-sdk/testing";
+import { hawWaits } from "../../src/backend/vms/haw.js";
 
 /**
  * A stand-in for HAW VM Manager's service haw.vms 1.0.0 that follows its
@@ -95,6 +96,17 @@ export function createFakeHaw(mock: () => MockPluginContext) {
     showError: null as string | null,
     /** Every call, refused ones too. */
     calls: [] as FakeHawCall[],
+    /**
+     * HAW's version, as me() says it. From 1.0.7 (haw.vms 1.2.0) show and
+     * the power actions take { waitFor, waitSeconds } and wait in the call.
+     */
+    version: "1.0.3",
+    /** Each wait asked of HAW, by method (haw.vms 1.2.0). */
+    waits: [] as Array<{
+      method: string;
+      waitFor: string;
+      waitSeconds: number;
+    }>,
     binds: 0,
     /** HAW restarted: every key it gave is refused (bad-key). */
     rotateKeys() {
@@ -237,6 +249,7 @@ export function createFakeHaw(mock: () => MockPluginContext) {
     host: number,
     name: string,
     force?: boolean,
+    options?: { waitFor?: string; waitSeconds?: number },
   ) {
     const user = await admit(verb, caller, {
       host,
@@ -273,7 +286,34 @@ export function createFakeHaw(mock: () => MockPluginContext) {
         fake.settleAfter,
       ]);
     }
+    await waitIn(verb, host, vm, options);
     return listed(vm);
+  }
+
+  /**
+   * haw.vms 1.2.0: reads the VM until it is in waitFor or the reads (one a
+   * "second" here) run out, inside the one call. An older HAW ignores it.
+   */
+  async function waitIn(
+    method: string,
+    host: number,
+    vm: FakeVm,
+    options?: { waitFor?: string; waitSeconds?: number },
+  ): Promise<void> {
+    if (!options?.waitFor || !hawWaits(fake.version)) return;
+    const waitSeconds = options.waitSeconds ?? 300;
+    if (waitSeconds < 1 || waitSeconds > 540) {
+      refuse("waitSeconds must be from 1 to 540", "bad-request", 400);
+    }
+    fake.waits.push({ method, waitFor: options.waitFor, waitSeconds });
+    for (
+      let read = 0;
+      read < waitSeconds && vm.state !== options.waitFor;
+      read++
+    ) {
+      await turn();
+      settle(host, vm);
+    }
   }
 
   return Object.assign(fake, {
@@ -288,7 +328,8 @@ export function createFakeHaw(mock: () => MockPluginContext) {
           403,
         );
       }
-      const receiver = mock().ctx.registry.consume<unknown>(
+      // Another plugin's registry value comes as a Promise (plugin API 2).
+      const receiver = await mock().ctx.registry.consume<unknown>(
         `${pluginId}.hawVmsKey`,
       );
       if (typeof receiver !== "function") {
@@ -300,7 +341,7 @@ export function createFakeHaw(mock: () => MockPluginContext) {
     },
     async me(caller: unknown) {
       const user = await admit("me", caller);
-      return { role: fake.roles.get(user) ?? null, version: "1.0.3" };
+      return { role: fake.roles.get(user) ?? null, version: fake.version };
     },
     async hosts(caller: unknown) {
       const user = await admit("hosts", caller);
@@ -322,7 +363,12 @@ export function createFakeHaw(mock: () => MockPluginContext) {
         .filter(([key]) => key.startsWith(`${host}/`))
         .map(([, vm]) => ({ ...listed(vm), consoleHostId: 3 }));
     },
-    async show(caller: unknown, host: number, name: string) {
+    async show(
+      caller: unknown,
+      host: number,
+      name: string,
+      options?: { waitFor?: string; waitSeconds?: number },
+    ) {
       const user = await admit("show", caller, { host, name });
       role(user, false);
       vmHost(host);
@@ -337,6 +383,7 @@ export function createFakeHaw(mock: () => MockPluginContext) {
       }
       const vm = vmOf(host, name);
       settle(host, vm);
+      await waitIn("show", host, vm, options);
       return {
         ...listed(vm),
         generation: 2,
@@ -352,20 +399,24 @@ export function createFakeHaw(mock: () => MockPluginContext) {
         notes: "",
       };
     },
-    start: (caller: unknown, host: number, name: string) =>
-      power("start", caller, host, name),
+    start: (
+      caller: unknown,
+      host: number,
+      name: string,
+      options?: { waitFor?: string; waitSeconds?: number },
+    ) => power("start", caller, host, name, false, options),
     stop: (
       caller: unknown,
       host: number,
       name: string,
-      options?: { force?: boolean },
-    ) => power("stop", caller, host, name, options?.force),
+      options?: { force?: boolean; waitFor?: string; waitSeconds?: number },
+    ) => power("stop", caller, host, name, options?.force, options),
     restart: (
       caller: unknown,
       host: number,
       name: string,
-      options?: { force?: boolean },
-    ) => power("restart", caller, host, name, options?.force),
+      options?: { force?: boolean; waitFor?: string; waitSeconds?: number },
+    ) => power("restart", caller, host, name, options?.force, options),
     async consoleInfo(caller: unknown, host: number, name: string) {
       const user = await admit("consoleInfo", caller, { host, name });
       role(user, true);

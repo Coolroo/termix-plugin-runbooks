@@ -222,9 +222,9 @@ describe("secret captures", () => {
 
   it("takes an area key only during its own bind", async () => {
     const { s } = await setup();
-    const receiver = s.mock.ctx.registry.consume<(key: string) => void>(
+    const receiver = (await s.mock.ctx.registry.consume<(key: string) => void>(
       "runbooks.secretsStoreKey",
-    )!;
+    ))!;
     expect(() => receiver("a".repeat(64))).toThrow(/not binding/);
   });
 });
