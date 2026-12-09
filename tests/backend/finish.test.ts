@@ -217,3 +217,50 @@ describe("Done on the Finish step (1.4.16)", () => {
     expect(refused.body.code).toBe("agent-step");
   });
 });
+
+describe("who closed the runbook (1.4.17)", () => {
+  /** The runbook-done events an agent reads, newest first. */
+  async function newestClosed(s: TestServer, token: string, id: number) {
+    const read = await s.agent("GET", `/runbooks/${id}`, token);
+    return read.body.events.find(
+      (event: { type: string }) => event.type === "runbook-done",
+    );
+  }
+
+  it("is the page's: its newest runbook-done event, while it is closed", async () => {
+    const { s, token, runbook } = await setup(steps);
+    expect((await view(s, runbook.id)).closed).toBeNull();
+    const done = await s.person("POST", `/runbooks/${runbook.id}/status`, {
+      status: "done",
+    });
+    const event = await newestClosed(s, token, runbook.id);
+    expect(done.body.closed).toEqual({ by: "alice", at: event.createdAt });
+    const reopened = await s.person("POST", `/runbooks/${runbook.id}/status`, {
+      status: "open",
+    });
+    expect(reopened.body.closed).toBeNull();
+    // The agent closes it this time.
+    const patched = await s.agent("PATCH", `/runbooks/${runbook.id}`, token, {
+      status: "abandoned",
+    });
+    expect(patched.status).toBe(200);
+    const again = await newestClosed(s, token, runbook.id);
+    expect(again.reason).toBe("abandoned");
+    expect((await view(s, runbook.id)).closed).toEqual({
+      by: again.createdBy,
+      at: again.createdAt,
+    });
+  });
+
+  it("is not in the agent's answers, which have no Finish card", async () => {
+    const { s, token, runbook } = await setup(steps.slice(0, 2));
+    await s.person("POST", `/runbooks/${runbook.id}/status`, {
+      status: "done",
+    });
+    const read = await s.agent("GET", `/runbooks/${runbook.id}`, token);
+    expect(read.body).not.toHaveProperty("closed");
+    expect(read.body.steps).toHaveLength(2);
+    expect(read.body.progress).toMatchObject({ done: 0, total: 2 });
+    expect((await view(s, runbook.id)).steps).toHaveLength(2);
+  });
+});

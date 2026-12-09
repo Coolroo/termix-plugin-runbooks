@@ -336,6 +336,8 @@ export interface ViewOptions {
   notifyEnabled?: boolean;
   /** The runbook's "sent" events, newest first (1.4.0). */
   sent?: EventRow[];
+  /** 1.4.17: its newest runbook-done event, while it is closed. */
+  closed?: EventRow | null;
   /** 1.4.7: whether HAW's VM service is there now, for VM steps. */
   vmsAvailable?: boolean;
   /** 1.4.7: why VM steps cannot run without it. */
@@ -418,6 +420,10 @@ export function personView(
     canSendToAgent: Boolean(options.notifyEnabled && runbook.owner),
     secretsAvailable: Boolean(options.secretsAvailable),
     secrets: states,
+    // 1.4.17: who closed it and when, on the built-in Finish card.
+    closed: options.closed
+      ? { by: options.closed.createdBy, at: options.closed.createdAt }
+      : null,
     steps: steps.map((step) => {
       const source = stepStdin(step, steps);
       // Termix runs neither an agent step nor a step run outside Termix:

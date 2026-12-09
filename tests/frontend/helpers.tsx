@@ -330,6 +330,7 @@ export function makeRunbook(
     canSendToAgent: false,
     secretsAvailable: false,
     secrets: [],
+    closed: null,
     steps,
     ...overrides,
   };

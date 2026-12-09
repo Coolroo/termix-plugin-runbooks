@@ -503,7 +503,18 @@ export interface Runbook extends RunbookSummary {
   secretsAvailable: boolean;
   /** Every secret the steps capture: never a value. */
   secrets: SecretState[];
+  /**
+   * Who closed it and when (1.4.17), from its newest runbook-done event,
+   * for the built-in Finish card. Null while it is open, or with no event.
+   */
+  closed: RunbookClosed | null;
   steps: Step[];
+}
+
+/** Who marked a runbook done or abandoned, and when. */
+export interface RunbookClosed {
+  by: string;
+  at: string;
 }
 
 /** A host a token may name, as the person saw it when they chose it. */

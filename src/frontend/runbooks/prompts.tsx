@@ -311,12 +311,23 @@ export function EarlyStartPrompt({ request }: { request: EarlyRequest }) {
 /** How Done on a Finish step ends (1.4.16); null is Cancel. */
 export type FinishAnswer = "close" | "tick" | null;
 
-type FinishRequest = PromptRequest<{ open: Step[] }, FinishAnswer>;
+type FinishRequest = PromptRequest<
+  {
+    open: Step[];
+    /**
+     * Only tick this step is offered: Done on a Finish step. The built-in
+     * Finish card (1.4.17) is not a step, so it has nothing to tick.
+     */
+    canTick: boolean;
+  },
+  FinishAnswer
+>;
 
 /**
- * "2 steps are not done" (1.4.16): Done on the Finish step while other
- * steps are open. Finish and close the runbook is focused, so Enter closes
- * it; Only tick this step keeps the runbook open. Esc cancels.
+ * "2 steps are not done" (1.4.16): Done on the Finish step, or on the
+ * built-in Finish card (1.4.17), while other steps are open. Finish and
+ * close the runbook is focused, so Enter closes it; Only tick this step
+ * keeps the runbook open. Esc cancels.
  */
 export function FinishPrompt({ request }: { request: FinishRequest }) {
   const { t } = useTranslation();
@@ -330,7 +341,9 @@ export function FinishPrompt({ request }: { request: FinishRequest }) {
       open
       role="alertdialog"
       title={t("finish.title", { count: request.open.length })}
-      description={t("finish.hint", { steps: blockingText(request.open) })}
+      description={t(request.canTick ? "finish.hint" : "finish.hintCard", {
+        steps: blockingText(request.open),
+      })}
       onCancel={() => request.resolve(null)}
       // Three buttons: wider than a question of two, and they wrap on a
       // phone instead of running past the card's edge.
@@ -345,14 +358,16 @@ export function FinishPrompt({ request }: { request: FinishRequest }) {
           >
             {t("common.cancel")}
           </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            data-finish-tick
-            onClick={() => request.resolve("tick")}
-          >
-            {t("finish.tick")}
-          </Button>
+          {request.canTick && (
+            <Button
+              size="sm"
+              variant="outline"
+              data-finish-tick
+              onClick={() => request.resolve("tick")}
+            >
+              {t("finish.tick")}
+            </Button>
+          )}
           <Button
             ref={closeRef}
             size="sm"
