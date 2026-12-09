@@ -12,7 +12,7 @@ Runbooks exists so that an agent can prepare work on your servers without being 
 - The agent routes (`/plugin-api/runbooks/agent/...`) can list hosts, write runbooks and steps, change steps that have not run, and read. There is no agent route that runs, sends, skips or reopens a step, or writes a note.
 - An agent can end only its own steps (`owner: "agent"`), with `POST /agent/steps/{id}/complete`, once every earlier step ended. Termix runs nothing for such a step: Run and Send to terminal refuse it, and its command is only text. A person can skip or reopen it. The completion is audited with the token's name.
 - Those actions are person routes (`/plugin-api/runbooks/...`). Termix checks the login, the route checks the Use Runbooks permission, and a request without a signed-in user is refused.
-- A request made with a Termix API key (`tmx_...`) is refused on every route that acts: running, stopping, sending to a terminal, marking a run done or failed, skipping, reopening, notes, hiding output, runbook status and tokens. Reading is allowed. Approving a command takes a person in the Termix UI.
+- A request made with a Termix API key (`tmx_...`) is refused on every route that acts: running, stopping, sending to a terminal, marking a run done or failed, skipping, reopening, notes, hiding output, decisions, secret, VM and settings steps, folders, Send to agent, runbook status, the agent tokens and the notification settings. Reading is allowed. Approving a command takes a person in the Termix UI. Termix 26.12.0 marks such a request with `req.apiKeyId` for a plugin again (plugin API 2, 1.4.18); a test sends every route a key and checks that each one that writes refuses it.
 
 ## Tokens
 
@@ -156,6 +156,19 @@ Off until an admin turns them on (see [Agent notifications](notifications.md)).
 
 Text from agents renders as Markdown without raw HTML and without images. Links open in a new tab without a referrer.
 
+## Plugin API 2
+
+Runbooks 1.4.18 runs on Termix 26.12.0 and later, which keeps a plugin's server part in its own process and its screens in sandboxed frames.
+
+- **The agent API.** Termix strips `Authorization` before a request reaches the plugin process. Runbooks asks for it on its public routes only (`/agent/*`, `publicAuthorization`); Termix never passes its own sessions or API keys there, so an agent's `rbk_` token is the only bearer token those routes see.
+- **Work after the answer.** A request's rights end 30 seconds after Termix answers it. A Run, a sequence and a VM step go on longer, so Runbooks starts that work through `ctx.asUser` for the same person, which needs no capability and gives the work its own rights while it runs: 10 minutes from the press. A step's time limit is at most 10 minutes; a sequence whose items together take longer than 10 minutes, or a VM wait that runs past them, may fail to record its end, and the run then stays "running" until Termix restarts (it is then failed as interrupted).
+- **VM steps.** With HAW VM Manager 1.0.7 or later (service `haw.vms` 1.2.0), Runbooks asks HAW to wait for the state inside the one call (`waitFor`, at most 540 seconds), and reads the VM itself only past that, or with an older HAW. A Stop pressed while HAW waits takes effect when HAW answers.
+- **Services.** Under plugin API 2 a service handle answers every method name, so Runbooks asks Termix who provides OpenBao Secrets and HAW (`ctx.services.providers`) before it uses them.
+- **Settings steps.** A frame reaches only the plugin's own settings through Termix. A settings step for Runbooks itself still applies with the person's session; one for another plugin shows **Set these by hand**.
+- **Runbook links.** `?view=runbook&id=N` opens the runbook full screen, with **Open in Termix**, which opens the app in a new browser tab on that runbook (a note in Runbooks' own frame storage, kept 10 minutes). The background frame of Runbooks listens to the tabs, so Termix keeps it running.
+- **The terminal.** Send to terminal types the command through SSH Terminal's actions (`contributes.uses`); the output is pasted back, as since 1.4.12. A frame cannot read a terminal.
+- **Windows hosts.** The SSH server's version is not passed to a plugin process, so a sequence no longer learns from it that a host runs Windows; a Linux-only wait event on such a host fails with the host's own error instead of Runbooks' early refusal.
+
 ## Audit
 
 Runbooks writes an audit line for each run, each stop, each start before a wait ended, each send to a terminal, each completion, each step marked done or failed by hand, each agent step an agent ended, each VM step's action and console (1.4.7), each settings step's Apply and its outcome (1.4.15, the keys only), each skip, each deletion of a runbook's secrets, and each token made, changed or revoked. Secrets are named, never shown. Termix also records each SSH connection and each host lookup.
@@ -171,6 +184,7 @@ Runbooks writes an audit line for each run, each stop, each start before a wait 
 | `ssh:connect`      | Run a step over SSH, and read whether a host takes SSH and has a stored key; the wait events' TCP channels and SFTP (1.4.10) |
 | `credentials:use`  | Use the host's stored login for that run                                                                                     |
 | `network:outbound` | Send agent notifications to the admin's webhook (1.4.0), and an `http` wait item's GET to an address off the host (1.4.10)   |
+| `network:probe`    | Look up the name of an `http` wait item's address off the host through Termix (1.4.18): the plugin process has no DNS        |
 | `secrets:own`      | Seal the notification signing secret with Termix's installation key (1.4.0)                                                  |
 
 Runbooks also declares the services `openbao-secrets.store` (`^1.0.0`), for secrets, and `haw.vms` (`^1.0.0`), for VM steps (1.4.7), as optional requirements. They need no capability of their own.
