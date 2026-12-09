@@ -35,8 +35,8 @@
   ],
   "env": [],
   "engine": {
-    "termix": ">=26.11.0",
-    "api": "^1.13"
+    "termix": ">=26.12.0",
+    "api": "^2.9"
   },
   "capabilities": [
     "db:own",
@@ -46,6 +46,7 @@
     "ssh:connect",
     "credentials:use",
     "network:outbound",
+    "network:probe",
     "secrets:own"
   ],
   "requires": [
@@ -60,7 +61,16 @@
       "optional": true
     }
   ],
+  "sandbox": {
+    "schedules": [{ "id": "notify", "every": 30000 }],
+    "registry": ["runbooks.secretsStoreKey", "runbooks.hawVmsKey"]
+  },
   "contributes": {
+    "uses": [
+      "terminal.listSessions",
+      "terminal.open",
+      "terminal.sendToSession"
+    ],
     "tabs": [
       {
         "id": "runbooks",
