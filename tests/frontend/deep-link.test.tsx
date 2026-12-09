@@ -1,25 +1,23 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, screen } from "@testing-library/react";
 import { toast } from "sonner";
 import {
-  navigation,
-  parseRunbookId,
   createRunbookLink,
+  parseRunbookId,
+  PENDING_MS,
+  rememberRunbook,
+  takePendingRunbook,
 } from "../../src/frontend/runbooks/deep-link";
-import { makeRunbook, useRenderedApp } from "./helpers";
+import { locales, makeRunbook, manifest, useRenderedApp } from "./helpers";
 
 const renderApp = useRenderedApp();
 const PENDING_KEY = "termix-runbooks:open-runbook";
 
-const realReplace = navigation.replace;
-
 beforeEach(() => {
-  sessionStorage.clear();
-  navigation.replace = vi.fn();
+  localStorage.clear();
 });
 
 afterEach(async () => {
-  navigation.replace = realReplace;
   vi.restoreAllMocks();
 });
 
@@ -31,11 +29,47 @@ const runbook = makeRunbook([], {
   summary: "Rotate the **logs**.",
 });
 
+/**
+ * Renders the full-screen view as Termix does, inside the plugin's scope:
+ * the test host has no standalone renderer, so the view is registered as
+ * a test tab under a manifest that declares it.
+ */
+async function renderLink(client: unknown, id: string) {
+  const rendered = await renderApp(client, {
+    manifest: {
+      ...manifest,
+      contributes: {
+        ...manifest.contributes,
+        tabs: [
+          ...(manifest.contributes?.tabs ?? []),
+          { id: "link-test", titleKey: "tab.title" },
+        ],
+      },
+    },
+  } as never);
+  const RunbookLink = createRunbookLink(rendered.app);
+  rendered.app.registerTab("link-test", () => (
+    <RunbookLink
+      view="runbook"
+      params={new URLSearchParams({ view: "runbook", id })}
+    />
+  ));
+  return rendered.renderTab("link-test");
+}
+
 function api(found = true) {
   return {
     get: vi.fn(async (url: string) => {
       if (url === "/runbooks") return { data: [runbook] };
       if (found && url === "/runbooks/12") return { data: runbook };
+      if (url === "/address") {
+        return {
+          data: {
+            termix: "https://termix.example",
+            agentApi: "https://termix.example/plugin-api/runbooks",
+          },
+        };
+      }
       throw { response: { status: 404, data: { error: "runbook not found" } } };
     }),
     post: vi.fn(),
@@ -68,36 +102,42 @@ describe("runbook links", () => {
     }
   });
 
-  it("notes the id and goes on to the app", async () => {
-    const rendered = await renderApp(undefined);
-    const RunbookLink = createRunbookLink(rendered.app);
-    render(
-      <RunbookLink
-        view="runbook"
-        params={new URLSearchParams("view=runbook&id=12")}
-      />,
-    );
-    expect(sessionStorage.getItem(PENDING_KEY)).toBe("12");
-    expect(navigation.replace).toHaveBeenCalledWith("/");
+  it("shows the runbook full screen, and notes it only on Open in Termix", async () => {
+    const client = api();
+    await renderLink(client, "12");
+    expect(
+      await screen.findByText("logs", { selector: "strong" }),
+    ).toBeTruthy();
+    expect(client.get).toHaveBeenCalledWith("/runbooks/12");
+    // Nothing is noted until the person asks for the app.
+    expect(localStorage.getItem(PENDING_KEY)).toBeNull();
+    const open = await screen.findByText(locales.link.openInTermix);
+    expect(open.getAttribute("href")).toBe("https://termix.example/");
+    expect(open.getAttribute("target")).toBe("_blank");
+    fireEvent.click(open);
+    expect(JSON.parse(localStorage.getItem(PENDING_KEY)!)).toMatchObject({
+      id: 12,
+      at: expect.any(Number),
+    });
   });
 
-  it("ignores a bad id but still goes on to the app", async () => {
-    const rendered = await renderApp(undefined);
-    const RunbookLink = createRunbookLink(rendered.app);
+  it("says so for a bad id, and notes nothing", async () => {
     for (const id of ["abc", "-3", "0", "4.2"]) {
-      render(
-        <RunbookLink
-          view="runbook"
-          params={new URLSearchParams({ view: "runbook", id })}
-        />,
-      );
+      const client = api();
+      await renderLink(client, id);
+      expect(
+        screen.getByText(
+          `Runbook ${id} does not exist or is not available to you.`,
+        ),
+      ).toBeTruthy();
+      fireEvent.click(await screen.findByText(locales.link.openInTermix));
+      cleanup();
     }
-    expect(sessionStorage.getItem(PENDING_KEY)).toBeNull();
-    expect(navigation.replace).toHaveBeenCalledTimes(4);
+    expect(localStorage.getItem(PENDING_KEY)).toBeNull();
   });
 
   it("opens the Runbooks tab on the noted runbook once the shell is ready", async () => {
-    sessionStorage.setItem(PENDING_KEY, "12");
+    rememberRunbook(12);
     const rendered = await renderApp(undefined, { ready: true });
     const opens = rendered.shellCalls.filter((c) => c.method === "openTab");
     expect(opens).toHaveLength(1);
@@ -107,14 +147,26 @@ describe("runbook links", () => {
       data: { runbookId: 12, requestedAt: expect.any(Number) },
     });
     // Used once.
-    expect(sessionStorage.getItem(PENDING_KEY)).toBeNull();
+    expect(localStorage.getItem(PENDING_KEY)).toBeNull();
   });
 
-  it("opens nothing for a bad noted id", async () => {
-    sessionStorage.setItem(PENDING_KEY, "12; drop");
+  it("opens nothing for a bad or stale note", async () => {
+    for (const stored of [
+      "12",
+      "12; drop",
+      JSON.stringify({ id: "12; drop", at: Date.now() }),
+      JSON.stringify({ id: 12, at: Date.now() - PENDING_MS - 1 }),
+      JSON.stringify({ id: 12, at: Date.now() + 10 * 60_000 }),
+      JSON.stringify({ id: 12 }),
+    ]) {
+      localStorage.setItem(PENDING_KEY, stored);
+      expect(takePendingRunbook()).toBeNull();
+      expect(localStorage.getItem(PENDING_KEY)).toBeNull();
+    }
+    localStorage.setItem(PENDING_KEY, "12; drop");
     const rendered = await renderApp(undefined, { ready: true });
     expect(rendered.shellCalls.some((c) => c.method === "openTab")).toBe(false);
-    expect(sessionStorage.getItem(PENDING_KEY)).toBeNull();
+    expect(localStorage.getItem(PENDING_KEY)).toBeNull();
   });
 
   it("shows the linked runbook in the tab", async () => {

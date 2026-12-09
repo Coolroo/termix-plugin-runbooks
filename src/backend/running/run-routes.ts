@@ -30,6 +30,7 @@ import { MAX_PASTED_CHARS, MAX_TYPED_BYTES } from "../../shared/limits.js";
 import { OUTPUT_SOURCES, type OutputSource } from "../../shared/api.js";
 import { resumeIndex } from "../../shared/sequence.js";
 import { createSequenceRunner } from "./sequence-run.js";
+import { keepActing } from "../core/acting.js";
 
 /** How long Stop waits for the run to be written before it answers. */
 const STOP_WAIT_MS = 5000;
@@ -52,6 +53,7 @@ function parseOutputSource(value: unknown): OutputSource {
 
 export function registerRunRoutes(router: Router, kit: PersonKit): void {
   const {
+    ctx,
     store,
     live,
     events,
@@ -192,22 +194,25 @@ export function registerRunRoutes(router: Router, kit: PersonKit): void {
           runbookId: step.runbookId,
           startedAt,
         });
-        // Started inside the request, so it keeps acting as this person
-        // after the answer is sent.
-        record.done = execute(
-          req,
-          runId,
-          step,
-          {
-            by: actor(),
-            hostId: target.hostId,
-            command: target.command,
-            checks: target.checks,
-            stdin: input?.bytes,
-            used: input?.secret ? [input.secret] : [],
-            hidden,
-          },
-          release,
+        // Started inside the request, through keepActing, so it keeps
+        // acting as this person after the answer (plugin API 2, 1.4.18).
+        const by = actor();
+        record.done = keepActing(ctx, by, () =>
+          execute(
+            req,
+            runId,
+            step,
+            {
+              by,
+              hostId: target.hostId,
+              command: target.command,
+              checks: target.checks,
+              stdin: input?.bytes,
+              used: input?.secret ? [input.secret] : [],
+              hidden,
+            },
+            release,
+          ),
         );
         handedOff = true;
         return shownRun(runId);

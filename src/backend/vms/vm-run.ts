@@ -27,7 +27,8 @@ import {
 } from "../../shared/vms.js";
 import { commandHash } from "../values/values.js";
 import { stepLabel } from "../../shared/steps.js";
-import { passing, restarting, type Haw } from "./haw.js";
+import { HAW_MAX_WAIT_SECONDS, passing, restarting, type Haw } from "./haw.js";
+import { keepActing } from "../core/acting.js";
 
 /** A wait's words while HAW is away: not "Install HAW" (BUG-016). */
 const HAW_AWAY = "HAW VM Manager did not answer; it may be restarting";
@@ -61,7 +62,7 @@ const PRESENT: Record<VmSpec["action"], string> = {
 };
 
 export function createVmRunner(kit: PersonKit, haw: Haw) {
-  const { store, live, actor, audit } = kit;
+  const { ctx, store, live, actor, audit } = kit;
   const { finishRun, madeSecretTexts } = createRunner(kit);
 
   /** Ends a VM run: done with the VM's output and values, or failed. */
@@ -161,16 +162,32 @@ export function createVmRunner(kit: PersonKit, haw: Haw) {
     let outcome = "";
     try {
       say(`${PRESENT[spec.action]} ${spec.name}…`);
+      const target = spec.waitFor;
+      const deadline = Date.now() + spec.waitSeconds * vmTiming.secondMs;
+      // HAW 1.0.7 waits inside the one call (haw.vms 1.2.0). Under plugin
+      // API 2 that call keeps a token of its own, where reads of our own
+      // stop working 10 minutes after the press (1.4.18). The step's own
+      // reads below go on only past HAW's longest wait, or with an older
+      // HAW.
+      const wait =
+        target && (await haw.waits().catch(() => false))
+          ? {
+              waitFor: target,
+              waitSeconds: Math.min(spec.waitSeconds, HAW_MAX_WAIT_SECONDS),
+            }
+          : undefined;
+      if (wait) say(`HAW waits up to ${wait.waitSeconds} s for ${target}…`);
       try {
         vm =
           spec.action === "show"
-            ? await haw.show(spec.host, spec.name, ref)
+            ? await haw.show(spec.host, spec.name, ref, wait)
             : await haw.power(
                 spec.action as "start" | "stop" | "restart",
                 spec.host,
                 spec.name,
                 spec.force,
                 ref,
+                wait,
               );
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
@@ -193,8 +210,6 @@ export function createVmRunner(kit: PersonKit, haw: Haw) {
         return;
       }
       say(vmSummary(vm));
-      const target = spec.waitFor;
-      const deadline = Date.now() + spec.waitSeconds * vmTiming.secondMs;
       let lastError: string | null = null;
       while (target && vm.state !== target && !halted()) {
         if (Date.now() >= deadline) break;
@@ -307,7 +322,12 @@ export function createVmRunner(kit: PersonKit, haw: Haw) {
         runbookId: step.runbookId,
         startedAt,
       });
-      record.done = drive(req, runId, step, spec, actor(), options.release);
+      // Through keepActing, so the wait keeps acting as this person after
+      // the answer (plugin API 2, 1.4.18).
+      const by = actor();
+      record.done = keepActing(ctx, by, () =>
+        drive(req, runId, step, spec, by, options.release),
+      );
       return runId;
     },
 

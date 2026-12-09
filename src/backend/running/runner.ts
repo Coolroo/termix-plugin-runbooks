@@ -116,7 +116,7 @@ export function createRunner(kit: PersonKit) {
     bundle: RunbookBundle,
   ): Promise<SecretText[]> {
     const out: SecretText[] = [];
-    if (!secrets.available()) return out;
+    if (!(await secrets.available())) return out;
     for (const other of bundle.steps) {
       const spec = secretSpec(other);
       if (!spec || other.id === step.id || spec.store.to === "app") continue;

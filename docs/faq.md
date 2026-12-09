@@ -7,7 +7,7 @@ order: 3
 
 ## Can the agent run a command if I give it a Termix API key?
 
-No. Every route that runs or approves something refuses Termix API keys. Only a person signed in to Termix can run a step.
+No. Every route that runs or approves something refuses Termix API keys. Only a person signed in to Termix can run a step. Runbooks 1.4.18 needs Termix 26.12.0 or later, which tells plugins when a request came with a key.
 
 ## Who sees which runbooks?
 

@@ -459,6 +459,37 @@ async function httpFromTermix(
   });
 }
 
+/**
+ * A name's addresses as Termix looks them up (ctx.network.lookup, plugin
+ * API 2): a plugin process may not use node:dns without network:sockets.
+ * Termix answers one address of each family, so the check above sees at
+ * most two (1.4.18).
+ */
+export async function lookupThroughTermix(
+  ctx: {
+    network: {
+      lookup: (
+        host: string,
+        options?: { family?: 4 | 6 },
+      ) => Promise<string | null>;
+    };
+  },
+  name: string,
+): Promise<Array<{ address: string }>> {
+  const found = await Promise.all(
+    ([4, 6] as const).map((family) => ctx.network.lookup(name, { family })),
+  );
+  const addresses = found.filter(
+    (address): address is string => typeof address === "string" && !!address,
+  );
+  if (addresses.length === 0) {
+    throw Object.assign(new Error(`${name} has no address`), {
+      code: "ENOTFOUND",
+    });
+  }
+  return addresses.map((address) => ({ address }));
+}
+
 /** Node puts a TLS failure's code on the error, or on its cause. */
 function errorCode(error: unknown): unknown {
   const found = error as { code?: unknown; cause?: { code?: unknown } };

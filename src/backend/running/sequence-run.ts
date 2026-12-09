@@ -66,6 +66,7 @@ import {
   type EventItemSpec,
 } from "../../shared/events.js";
 import {
+  lookupThroughTermix,
   newMemory,
   probe,
   stopJob,
@@ -75,6 +76,7 @@ import {
   type ProbeOutcome,
 } from "../events/probes.js";
 import { readPlatform } from "../events/readers.js";
+import { keepActing } from "../core/acting.js";
 import { HTTP_CA_SETTING, trustedCas } from "../events/trust.js";
 import { filledEventProblem } from "../runbooks/event-parse.js";
 import { BAN_SLEEP_SETTING, itemFilledSleep } from "../runbooks/no-sleep.js";
@@ -363,15 +365,18 @@ export function createSequenceRunner(kit: PersonKit) {
       startedAt,
     });
     record.sequence = true;
-    // Started inside the request, so it keeps acting as this person after
-    // the answer is sent: every item, delay, attempt and access check.
-    record.done = runItems(req, runId, step, target, {
-      from,
-      itemIds,
-      values,
-      hidden,
-      release,
-    });
+    // Started inside the request, through keepActing, so it keeps acting
+    // as this person after the answer: every item, delay, attempt and
+    // access check (plugin API 2, 1.4.18).
+    record.done = keepActing(ctx, target.by, () =>
+      runItems(req, runId, step, target, {
+        from,
+        itemIds,
+        values,
+        hidden,
+        release,
+      }),
+    );
     return runId;
   }
 
@@ -1571,6 +1576,9 @@ export function createSequenceRunner(kit: PersonKit) {
           url: string,
           init: Record<string, unknown>,
         ) => Promise<Response>,
+        // A plugin process cannot look names up itself (plugin API 2):
+        // Termix does, one address of each family (1.4.18).
+        lookup: (name) => lookupThroughTermix(ctx, name),
         onOutput: input.onOutput,
       });
       return { kind: "checked", outcome };

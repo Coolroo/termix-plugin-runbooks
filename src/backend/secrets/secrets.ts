@@ -61,6 +61,12 @@ export interface SecretsStore {
   }>;
 }
 
+/**
+ * The code core gives a call to a method the provider does not have (plugin
+ * API 2), where a handle can no longer say which methods it has (1.4.18).
+ */
+const METHOD_MISSING = "SERVICE_METHOD_MISSING";
+
 /** How long a "connected" answer from the service counts (1.4.2). */
 const STATUS_TTL_MS = 30_000;
 
@@ -79,27 +85,38 @@ const runbookPrefix = (runbookId: number) => `runbooks/${runbookId}/`;
 const runbookSecretName = (runbookId: number, name: string) =>
   `${runbookPrefix(runbookId)}${name}`;
 
-export type Secrets = ReturnType<typeof createSecrets>;
+export type Secrets = Awaited<ReturnType<typeof createSecrets>>;
 
-export function createSecrets(ctx: PluginContext) {
+export async function createSecrets(ctx: PluginContext) {
   const pluginId = ctx.manifest.id;
   let key: string | null = null;
   let binding = false;
   let bound: Promise<void> | null = null;
 
-  ctx.registry.provide(`${pluginId}.secretsStoreKey`, (given: unknown) => {
-    // Anyone may call this; only a key given during our own bind counts.
-    if (!binding) throw new Error("Runbooks is not binding");
-    if (typeof given !== "string" || !AREA_KEY.test(given)) {
-      throw new Error("not an area key");
-    }
-    key = given;
-  });
+  // Plugin API 2 answers with a Promise; an error there is lost unawaited.
+  await ctx.registry.provide(
+    `${pluginId}.secretsStoreKey`,
+    (given: unknown) => {
+      // Anyone may call this; only a key given during our own bind counts.
+      if (!binding) throw new Error("Runbooks is not binding");
+      if (typeof given !== "string" || !AREA_KEY.test(given)) {
+        throw new Error("not an area key");
+      }
+      key = given;
+    },
+  );
 
-  /** The service, or null when no plugin provides it now. */
-  function handle(): SecretsStore | null {
-    const store = ctx.services.get<SecretsStore>(SECRETS_SERVICE);
-    return "put" in store ? store : null;
+  /**
+   * The service, or null when no plugin provides it now. Under plugin API 2
+   * a handle answers every name (its methods are calls into core), so core
+   * is asked who provides the service first (1.4.18).
+   */
+  async function handle(): Promise<SecretsStore | null> {
+    if ((await ctx.services.providers(SECRETS_SERVICE)).length === 0) {
+      return null;
+    }
+    const store = await ctx.services.get<SecretsStore>(SECRETS_SERVICE);
+    return store && typeof store.put === "function" ? store : null;
   }
 
   /** The service's error as a refusal. Its messages never hold a value. */
@@ -109,6 +126,14 @@ export function createSecrets(ctx: PluginContext) {
     const message = error instanceof Error ? error.message : String(error);
     if (code === "EPLUGINSVCGONE") {
       return new InputError(NO_SECRETS, 409, { code: "no-secrets" });
+    }
+    // Plugin API 2: an OpenBao Secrets too old to have the method.
+    if (code === METHOD_MISSING) {
+      return new InputError(
+        "OpenBao Secrets is too old for this step: update it",
+        409,
+        { code: "secrets-error" },
+      );
     }
     if (code === "EPLUGINSVCPERM" || /permission/i.test(message)) {
       return new InputError(
@@ -124,7 +149,7 @@ export function createSecrets(ctx: PluginContext) {
 
   /** The service, connected to OpenBao, or a refusal. */
   async function connected(): Promise<SecretsStore> {
-    const store = handle();
+    const store = await handle();
     if (!store) throw new InputError(NO_SECRETS, 409, { code: "no-secrets" });
     let status: { connected: boolean };
     try {
@@ -204,7 +229,7 @@ export function createSecrets(ctx: PluginContext) {
 
   return {
     /** Whether a plugin provides the service now (no call, no audit). */
-    available: () => handle() !== null,
+    available: async () => (await handle()) !== null,
 
     /** Refuses unless the service is there and connected. */
     async require(): Promise<void> {
@@ -217,7 +242,7 @@ export function createSecrets(ctx: PluginContext) {
      * does not ask the service each time.
      */
     async readiness(): Promise<{ ready: boolean; reason: string | null }> {
-      if (!handle()) return { ready: false, reason: NO_SECRETS };
+      if (!(await handle())) return { ready: false, reason: NO_SECRETS };
       if (Date.now() - connectedAt < STATUS_TTL_MS) {
         return { ready: true, reason: null };
       }
@@ -234,9 +259,14 @@ export function createSecrets(ctx: PluginContext) {
       }
     },
 
-    /** Whether the service can create app secrets (OpenBao Secrets 1.0.5). */
-    appSecrets(): boolean {
-      const store = handle();
+    /**
+     * Whether the service can create app secrets (OpenBao Secrets 1.0.5).
+     * Under plugin API 2 a handle answers every name; every OpenBao Secrets
+     * build for it (1.0.7 and later) has the method, and a call to one
+     * without it is refused as app-store-unsupported.
+     */
+    async appSecrets(): Promise<boolean> {
+      const store = await handle();
       return Boolean(store && typeof store.createAppField === "function");
     },
 
@@ -302,6 +332,11 @@ export function createSecrets(ctx: PluginContext) {
           // A refused area key goes back to inArea, which binds again.
           if (/area key/i.test(message)) throw error;
           const code = (error as { code?: unknown })?.code;
+          if (code === METHOD_MISSING) {
+            throw new InputError(APP_STORE_NEEDS, 409, {
+              code: "app-store-unsupported",
+            });
+          }
           if (code === "EPLUGINSVCPERM" || /permission/i.test(message)) {
             throw new InputError(
               "you need the Use secrets and Create app secrets permissions of OpenBao Secrets to save to an app path",

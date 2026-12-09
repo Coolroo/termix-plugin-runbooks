@@ -29,6 +29,7 @@ import { registerVmRoutes } from "../vms/vm-routes.js";
 import { registerSettingsRoutes } from "../settings/settings-routes.js";
 import { registerSendRoutes } from "../agents/send-route.js";
 import { registerTokenRoutes } from "../agents/token-routes.js";
+import { registerAddressRoute } from "./address-route.js";
 import type { Platforms } from "../events/platforms.js";
 
 export function registerPersonRoutes(
@@ -66,4 +67,5 @@ export function registerPersonRoutes(
   registerSettingsRoutes(router, kit);
   registerSendRoutes(router, kit);
   registerTokenRoutes(router, kit);
+  registerAddressRoute(router, kit);
 }

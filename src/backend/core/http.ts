@@ -6,7 +6,7 @@
  */
 
 import type { NextFunction, Request, Response } from "express";
-import type { PluginContext } from "@termix-ssh/plugin-sdk/backend";
+import { viaApiKey, type PluginContext } from "@termix-ssh/plugin-sdk/backend";
 import { InputError } from "./errors.js";
 
 export type Handler = (req: Request, res: Response) => Promise<void>;
@@ -63,15 +63,14 @@ export function requireSignedIn(
   };
 }
 
-/** Whether the request came in on a core API key (tmx_...). */
-function isApiKey(req: Request): boolean {
-  return Boolean((req as Request & { apiKeyId?: unknown }).apiKeyId);
-}
-
-/** 403 with `message` for a request on a core API key. */
+/**
+ * 403 with `message` for a request on a core API key (tmx_...): the SDK's
+ * sessionOnly() with Runbooks' own words. Termix 26.12.0 and later set
+ * req.apiKeyId on a plugin route again (plugin API 2), as 26.11.0 did.
+ */
 export function refuseApiKey(message: string): Middleware {
   return (req, res, next) => {
-    if (isApiKey(req)) {
+    if (viaApiKey(req as Request & { apiKeyId?: unknown })) {
       res.status(403).json({ error: message });
       return;
     }

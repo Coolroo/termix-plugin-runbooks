@@ -481,7 +481,7 @@
     "error": "Could not load the notification settings."
   },
   "link": {
-    "opening": "Opening the runbook…",
+    "openInTermix": "Open in Termix",
     "notFound": "Runbook {{id}} does not exist or is not available to you."
   },
   "error": {

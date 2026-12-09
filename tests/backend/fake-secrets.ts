@@ -106,7 +106,8 @@ export function createFakeSecrets(mock: () => MockPluginContext) {
     async bindPlugin(pluginId: string) {
       need();
       fake.calls.push({ method: "bind", area: pluginId, name: "" });
-      const receiver = mock().ctx.registry.consume<unknown>(
+      // Another plugin's registry value comes as a Promise (plugin API 2).
+      const receiver = await mock().ctx.registry.consume<unknown>(
         `${pluginId}.secretsStoreKey`,
       );
       if (typeof receiver !== "function") {

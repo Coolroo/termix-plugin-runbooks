@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.4.18
+
+### Changed
+
+- **Runbooks needs Termix 26.12.0 and runs on plugin API 2** (termix T-031). Termix 26.12.0 runs a plugin's server part in its own process and its screens in sandboxed frames. The manifest asks for `engine.termix >=26.12.0` and `engine.api ^2.9`, and lists what that process does: the notification job (`sandbox.schedules`, id `notify`, every 30 s) and the two registry keys OpenBao Secrets and HAW hand their keys to (`sandbox.registry`). `contributes.uses` names the terminal actions Send to terminal calls (`terminal.listSessions`, `terminal.open`, `terminal.sendToSession`). Plugin SDK 2.12.0. Termix 26.11 cannot install this release: stay on 1.4.17 there.
+- **Termix API keys are refused where a person acts, as before** (Termix-SSH/Termix#1991). Termix 26.12.0 tells a plugin again when a request came with a Termix API key (`req.apiKeyId`), and Runbooks refuses such a request (403) on every route where a person acts: Run, Send to terminal, Mark done or failed, Skip, Reopen, notes, decisions, secret steps, VM steps, settings steps, the runbook's status, folders, Send to agent, the agent tokens and the notification settings. A key may still read runbooks. Agents' own `rbk_` tokens are not Termix API keys and work as before.
+- **The agent API asks Termix for the `Authorization` header** on its public routes (`publicAuthorization`): plugin API 2 strips it otherwise, and every agent call answered 401. Termix never passes its own sessions or API keys there.
+- **A Run, a sequence and a VM step go on as the person through `ctx.asUser`.** Under plugin API 2 a request's rights end 30 seconds after the answer, so a longer run kept printing but never ended (it stayed "running"). The work now has rights of its own for 10 minutes from the press, as long as a step's time limit; docs/security.md "Plugin API 2" says what is left.
+- **VM steps let HAW VM Manager 1.0.7 wait** (`haw.vms` 1.2.0): Runbooks asks HAW to wait for the state inside the one call (`waitFor`, at most 540 s) and reads the VM itself only past that, or with an older HAW. The live output no longer lists each state the VM passes through while HAW waits, and Stop takes effect when HAW answers.
+- **Settings steps on Runbooks itself still apply; on another plugin they ask to set the values by hand.** In a frame, Termix sends a plugin's core requests only for its own settings, so **Apply** on a settings step for `runbooks` works as before, and a step for another plugin shows **Set these by hand**, with **Open Plugins** and **I set them**.
+- **A runbook link opens the runbook full screen**, with **Open in Termix**, which opens the app in a new browser tab with the Runbooks tab on that runbook. A frame cannot move the browser on to the app, as the link did before. Send to terminal needs the app around the runbook. Runbooks' background frame listens to the tabs, so Termix keeps it running and the new tab opens the runbook at once.
+- The Agent tokens page reads the agent API's address from the server (`GET /address`): a frame has no address of its own.
+- The tab and rail icon is Lucide's ListChecks, which the shell draws by name.
+- An http wait item that Termix itself reaches looks the host's name up through Termix (`ctx.network.lookup`, new capability `network:probe`, one address of each family): a plugin process may not use DNS itself.
+
+### Fixed
+
+- **Secret steps found OpenBao Secrets missing under plugin API 2, or there when it was not.** Runbooks now awaits the service and asks Termix who provides it (`ctx.services.providers`): under plugin API 2 a service handle is a Promise, and it answers every method name. The same for HAW VM Manager, and the registry key Runbooks hands OpenBao Secrets is awaited.
+
+### Removed
+
+- A sequence no longer learns from the SSH server's version that a host runs Windows: plugin API 2 does not pass it. A Linux-only wait event on a Windows host fails with the host's own error instead of Runbooks' early refusal.
+
 ## 1.4.17
 
 ### Added

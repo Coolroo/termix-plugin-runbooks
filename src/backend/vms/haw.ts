@@ -47,6 +47,34 @@ export interface VmHost {
   lastCheckedAt: string | null;
 }
 
+/**
+ * haw.vms 1.2.0 (HAW 1.0.7): HAW waits for a state inside the one call and
+ * answers the VM as last read; running out of time is not an error. An
+ * older HAW ignores it and answers at once.
+ */
+export interface VmWait {
+  waitFor: string;
+  /** 1 to HAW_MAX_WAIT_SECONDS. */
+  waitSeconds: number;
+}
+
+/** The longest wait HAW takes in one call (under core's 10 minutes). */
+export const HAW_MAX_WAIT_SECONDS = 540;
+
+/** The first HAW whose service waits (haw.vms 1.2.0). */
+const WAITING_HAW = [1, 0, 7];
+
+/** Whether a HAW version (from me()) is `WAITING_HAW` or later. */
+export function hawWaits(version: unknown): boolean {
+  const parts = /^(\d+)\.(\d+)\.(\d+)/.exec(String(version ?? ""));
+  if (!parts) return false;
+  for (let i = 0; i < 3; i++) {
+    const part = Number(parts[i + 1]);
+    if (part !== WAITING_HAW[i]) return part > WAITING_HAW[i];
+  }
+  return true;
+}
+
 /** The part of HAW's service contract (haw.vms 1.0.0) Runbooks uses. */
 export interface VmService {
   bindPlugin(pluginId: string): Promise<void>;
@@ -56,19 +84,29 @@ export interface VmService {
     caller: Caller,
     host: number,
   ): Promise<Array<Vm & { consoleHostId: number | null }>>;
-  show(caller: Caller, host: number, name: string): Promise<VmDetail>;
-  start(caller: Caller, host: number, name: string): Promise<Vm>;
+  show(
+    caller: Caller,
+    host: number,
+    name: string,
+    options?: Partial<VmWait>,
+  ): Promise<VmDetail>;
+  start(
+    caller: Caller,
+    host: number,
+    name: string,
+    options?: Partial<VmWait>,
+  ): Promise<Vm>;
   stop(
     caller: Caller,
     host: number,
     name: string,
-    options?: { force?: boolean },
+    options?: { force?: boolean } & Partial<VmWait>,
   ): Promise<Vm>;
   restart(
     caller: Caller,
     host: number,
     name: string,
-    options?: { force?: boolean },
+    options?: { force?: boolean } & Partial<VmWait>,
   ): Promise<Vm>;
   consoleInfo(
     caller: Caller,
@@ -157,6 +195,9 @@ export async function createHaw(ctx: PluginContext) {
 
   /** The service, or null when HAW is not there or too old for VM steps. */
   async function handle(): Promise<VmService | null> {
+    // Under plugin API 2 a handle answers every method name (each is a call
+    // into core), so ask core who provides the service first (1.4.18).
+    if ((await ctx.services.providers(SERVICE)).length === 0) return null;
     const service = await ctx.services.get<Partial<VmService>>(SERVICE);
     if (!service || typeof service !== "object") return null;
     return METHODS.every((method) => typeof service[method] === "function")
@@ -170,7 +211,8 @@ export async function createHaw(ctx: PluginContext) {
     const raw = error as { code?: unknown; status?: unknown; detail?: unknown };
     const code = typeof raw?.code === "string" ? raw.code : null;
     const message = error instanceof Error ? error.message : String(error);
-    if (code === "EPLUGINSVCGONE") {
+    // Plugin API 2: the provider went away, or is too old for the method.
+    if (code === "EPLUGINSVCGONE" || code === "SERVICE_METHOD_MISSING") {
       return new InputError(NO_HAW, 409, { code: "no-haw" });
     }
     if (code === "EPLUGINSVCPERM") {
@@ -288,9 +330,21 @@ export async function createHaw(ctx: PluginContext) {
     list: (host: number, options: { agent?: boolean; ref?: string } = {}) =>
       call((service, caller) => service.list(caller, host), options),
 
-    /** One VM's details now. A read: not in HAW's record. */
-    show: (host: number, name: string, ref?: string) =>
-      call((service, caller) => service.show(caller, host, name), { ref }),
+    /** Whether this HAW waits for a state inside a call (HAW 1.0.7). */
+    waits: async () => hawWaits((await call((s, c) => s.me(c))).version),
+
+    /**
+     * One VM's details now. A read: not in HAW's record. With `wait`
+     * (HAW 1.0.7), HAW reads it until it is in that state or the time is up.
+     */
+    show: (host: number, name: string, ref?: string, wait?: VmWait) =>
+      call(
+        (service, caller) =>
+          wait
+            ? service.show(caller, host, name, wait)
+            : service.show(caller, host, name),
+        { ref },
+      ),
 
     /**
      * A power action as the person, recorded by HAW with `ref`. `force`
@@ -302,12 +356,15 @@ export async function createHaw(ctx: PluginContext) {
       name: string,
       force: boolean,
       ref: string,
+      wait?: VmWait,
     ) =>
       call(
         (service, caller) =>
           action === "start"
-            ? service.start(caller, host, name)
-            : service[action](caller, host, name, { force }),
+            ? wait
+              ? service.start(caller, host, name, wait)
+              : service.start(caller, host, name)
+            : service[action](caller, host, name, { force, ...wait }),
         { ref },
       ),
 

@@ -1,7 +1,7 @@
 {
   "name": "termix-plugin-runbooks",
   "private": true,
-  "version": "1.4.17",
+  "version": "1.4.18",
   "type": "module",
   "scripts": {
     "build": "termix-plugin build",
@@ -21,7 +21,7 @@
     "remark-gfm": "^4.0.1"
   },
   "devDependencies": {
-    "@termix-ssh/plugin-sdk": "1.0.22",
+    "@termix-ssh/plugin-sdk": "2.12.0",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
     "@types/better-sqlite3": "^9.6.0",
@@ -36,6 +36,7 @@
     "i18next": "^26.4.2",
     "jsdom": "^30.0.1",
     "light-my-request": "^6.8.0",
+    "lucide-react": "^1.89.0",
     "prettier": "3.9.9",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
@@ -45,7 +46,7 @@
     "vitest": "^4.1.11"
   },
   "peerDependencies": {
-    "@termix-ssh/plugin-sdk": "1.0.22",
+    "@termix-ssh/plugin-sdk": "2.12.0",
     "drizzle-orm": "^0.45.2",
     "express": "^5.2.1",
     "react": "^19.2.8"
