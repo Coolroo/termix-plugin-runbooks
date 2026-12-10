@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.19
+
+### Changed
+
+- **A runbook link no longer shows the runbook** (BUG-027; the owner, 2026-12-10). `?view=runbook&id=N` opened the runbook full screen, but Send to terminal did not work there: the page is a frame, with no Termix app around it. The page now shows only the runbook's number, its title (one plain read) and one large **Open in Termix** button, with a line that says the runbook opens in the app. The button opens Termix in a new browser tab with the Runbooks tab on that runbook, as in 1.4.18. A bad id, or a runbook the person may not see, still says so. The link does not change. Upstream Termix 26.12.0 runs it; it needs no patched Termix.
+
 ## 1.4.18
 
 ### Changed

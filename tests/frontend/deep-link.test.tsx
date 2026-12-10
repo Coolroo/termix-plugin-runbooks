@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, screen } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { toast } from "sonner";
 import {
   createRunbookLink,
@@ -102,13 +102,17 @@ describe("runbook links", () => {
     }
   });
 
-  it("shows the runbook full screen, and notes it only on Open in Termix", async () => {
+  it("shows which runbook, with no steps, and notes it only on Open in Termix", async () => {
     const client = api();
     await renderLink(client, "12");
+    expect(await screen.findByText("Rotate logs")).toBeTruthy();
+    expect(screen.getByText("Runbook 12")).toBeTruthy();
+    expect(screen.getByText(locales.link.opensInApp)).toBeTruthy();
+    // One plain read for the title; the runbook itself is not shown (1.4.19).
     expect(
-      await screen.findByText("logs", { selector: "strong" }),
-    ).toBeTruthy();
-    expect(client.get).toHaveBeenCalledWith("/runbooks/12");
+      client.get.mock.calls.filter(([url]) => url === "/runbooks/12"),
+    ).toHaveLength(1);
+    expect(screen.queryByText("logs", { selector: "strong" })).toBeNull();
     // Nothing is noted until the person asks for the app.
     expect(localStorage.getItem(PENDING_KEY)).toBeNull();
     const open = await screen.findByText(locales.link.openInTermix);
@@ -134,6 +138,44 @@ describe("runbook links", () => {
       cleanup();
     }
     expect(localStorage.getItem(PENDING_KEY)).toBeNull();
+  });
+
+  it("says so for a runbook the server does not give, and notes nothing", async () => {
+    await renderLink(api(false), "12");
+    expect(
+      await screen.findByText(
+        "Runbook 12 does not exist or is not available to you.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText(locales.link.opensInApp)).toBeNull();
+    fireEvent.click(await screen.findByText(locales.link.openInTermix));
+    expect(localStorage.getItem(PENDING_KEY)).toBeNull();
+  });
+
+  it("still offers the app when the title cannot be read", async () => {
+    const client = api();
+    client.get.mockImplementation(async (url: string) => {
+      if (url === "/address") {
+        return {
+          data: {
+            termix: "https://termix.example",
+            agentApi: "https://termix.example/plugin-api/runbooks",
+          },
+        };
+      }
+      throw { response: { status: 500, data: {} } };
+    });
+    await renderLink(client, "12");
+    expect(await screen.findByText("Runbook 12")).toBeTruthy();
+    await waitFor(() =>
+      expect(
+        screen.getByText(locales.link.openInTermix).getAttribute("href"),
+      ).toBe("https://termix.example/"),
+    );
+    fireEvent.click(screen.getByText(locales.link.openInTermix));
+    expect(JSON.parse(localStorage.getItem(PENDING_KEY)!)).toMatchObject({
+      id: 12,
+    });
   });
 
   it("opens the Runbooks tab on the noted runbook once the shell is ready", async () => {
