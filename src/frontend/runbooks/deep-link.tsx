@@ -4,23 +4,23 @@
  * Termix renders a `?view=` link full screen, and keeps it across a sign-in
  * when the person was signed out. Under plugin API 2 (1.4.18) that page is a
  * frame: it cannot move the browser on to the app, and it has no page
- * address and no sessionStorage shared with the app. So the full-screen
- * page shows the runbook itself, with "Open in Termix", which notes the id
- * in the plugin's own localStorage (the shell keeps it for every frame of
- * Runbooks) and opens the app in a new browser tab, where the Runbooks tab
- * opens on that runbook. Send to terminal needs that app around it.
+ * address and no sessionStorage shared with the app. Send to terminal does
+ * not work there, so the page shows no steps (1.4.19): only the runbook's id
+ * and title, and "Open in Termix", which notes the id in the plugin's own
+ * localStorage (the shell keeps it for every frame of Runbooks) and opens
+ * the app in a new browser tab, where the Runbooks tab opens on that runbook.
  */
 
-import { useState } from "react";
-import type {
-  StandaloneViewProps,
-  TermixApp,
+import { useEffect, useState } from "react";
+import {
+  usePluginApi,
+  type StandaloneViewProps,
+  type TermixApp,
 } from "@termix-ssh/plugin-sdk/frontend";
-import { PanelShell } from "@termix-ssh/plugin-sdk/ui";
+import { Button } from "@termix-ssh/plugin-sdk/ui";
 import { ListChecks } from "lucide-react";
-import { KindColorsProvider } from "../kinds/kinds";
 import { useAddresses } from "../agents/use-address";
-import { RunbookDetail } from "./RunbookDetail";
+import { errorBody, type Runbook } from "../api-types";
 
 /** The `?view=` name of a runbook link. */
 export const RUNBOOK_VIEW = "runbook";
@@ -71,52 +71,87 @@ export function takePendingRunbook(now = Date.now()): number | null {
   }
 }
 
-/** The full-screen `?view=runbook` page: the runbook, and the way to the app. */
+/**
+ * The runbook's title from one plain read; "" while unknown or when the
+ * read fails, and null when the runbook is not there for this person.
+ */
+function useRunbookTitle(id: number | null): string | null {
+  const api = usePluginApi();
+  const [title, setTitle] = useState<string | null>("");
+  useEffect(() => {
+    if (id === null) return;
+    let live = true;
+    api
+      .get<Runbook>(`/runbooks/${id}`)
+      .then(({ data }) => {
+        if (live) setTitle(typeof data?.title === "string" ? data.title : "");
+      })
+      .catch((error: unknown) => {
+        const { status } = errorBody(error);
+        // The page still offers the app on any other error.
+        if (live && (status === 404 || status === 403)) setTitle(null);
+      });
+    return () => {
+      live = false;
+    };
+  }, [api, id]);
+  return title;
+}
+
+/** The one large button, full width on a phone. */
+const BIG_BUTTON = "h-12 w-full px-8 text-base sm:w-auto sm:min-w-64";
+
+/** The full-screen `?view=runbook` page: which runbook, and the way to the app. */
 export function createRunbookLink(app: TermixApp) {
   return function RunbookLink({ params }: StandaloneViewProps) {
     const id = parseRunbookId(params.get("id"));
     const { termix } = useAddresses();
-    const [missing, setMissing] = useState(false);
+    const title = useRunbookTitle(id);
+    const missing = id === null || title === null;
     const appLink = termix ? `${termix}/` : null;
 
-    const open = appLink ? (
-      <a
-        href={appLink}
-        target="_blank"
-        rel="noreferrer"
-        className="text-xs font-medium text-primary underline-offset-2 hover:underline"
-        onClick={() => {
-          if (id !== null && !missing) rememberRunbook(id);
-        }}
-      >
-        {app.t("link.openInTermix")}
-      </a>
-    ) : null;
-
     return (
-      <div className="flex h-full min-h-screen flex-col bg-background">
-        <PanelShell
-          icon={<ListChecks className="size-4" />}
-          title={app.t("tab.title")}
-          actions={open}
-          // The runbook scrolls itself, as in the tab.
-          scroll={false}
-        >
-          {id === null || missing ? (
-            <p className="p-4 text-sm text-muted-foreground">
+      <div className="flex min-h-screen items-center justify-center bg-background px-4 py-10 text-foreground">
+        <div className="flex w-full max-w-md flex-col items-center gap-4 text-center">
+          <ListChecks className="size-10 text-muted-foreground" />
+          {missing ? (
+            <p className="text-sm text-muted-foreground">
               {app.t("link.notFound", { id: params.get("id") ?? "" })}
             </p>
           ) : (
-            <KindColorsProvider active>
-              <RunbookDetail
-                app={app}
-                id={id}
-                isVisible
-                onMissing={() => setMissing(true)}
-              />
-            </KindColorsProvider>
+            <div className="flex flex-col gap-1">
+              <p className="text-sm text-muted-foreground">
+                {app.t("link.runbook", { id })}
+              </p>
+              {title ? (
+                <h1 className="text-xl font-semibold break-words">{title}</h1>
+              ) : null}
+            </div>
           )}
-        </PanelShell>
+          {appLink ? (
+            <Button asChild size="lg" className={BIG_BUTTON}>
+              <a
+                href={appLink}
+                target="_blank"
+                rel="noreferrer"
+                onClick={() => {
+                  if (id !== null && title !== null) rememberRunbook(id);
+                }}
+              >
+                {app.t("link.openInTermix")}
+              </a>
+            </Button>
+          ) : (
+            <Button size="lg" className={BIG_BUTTON} disabled>
+              {app.t("link.openInTermix")}
+            </Button>
+          )}
+          {missing ? null : (
+            <p className="text-sm text-muted-foreground">
+              {app.t("link.opensInApp")}
+            </p>
+          )}
+        </div>
       </div>
     );
   };
