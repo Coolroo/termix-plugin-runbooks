@@ -4,7 +4,7 @@
   "name": "Coolroo Plugins",
   "apiVersion": 1,
   "publicKey": "ugy5pNjobUFpYKk3hLVBBeYiKvfEwYvVxUmjD2YbA+E=",
-  "updatedAt": "2026-12-09T05:37:45.000Z",
+  "updatedAt": "2026-12-10T22:37:59.000Z",
   "plugins": [
     {
       "id": "haw",
@@ -416,6 +416,32 @@
       "docs": "https://github.com/Coolroo/termix-plugin-runbooks/tree/main/docs",
       "versions": [],
       "gated": [
+        {
+          "version": "1.4.19",
+          "api": "2",
+          "url": "https://github.com/Coolroo/termix-plugin-runbooks/releases/download/v1.4.19/runbooks-1.4.19.tmxplug",
+          "sha256": "a0a278ca3ba19dfe1ee58bfc3d9ef2d0166cb22f5e5c71abcfaff118f60b1596",
+          "signature": "AE/J9sgW/LNAAjKc1HhiMTerdhyU6TPhtKQ0gneaQRD82CQyO+2QSnnQjjADBufj5I7w/dVWrgf8j8ZQnUubAQ==",
+          "size": 1360873,
+          "capabilities": [
+            "db:own",
+            "network:serve",
+            "ui:surface",
+            "hosts:read",
+            "ssh:connect",
+            "credentials:use",
+            "network:outbound",
+            "network:probe",
+            "secrets:own"
+          ],
+          "engine": {
+            "api": "^2.9",
+            "termix": ">=26.12.0"
+          },
+          "releaseNotesUrl": "https://github.com/Coolroo/termix-plugin-runbooks/releases/tag/v1.4.19",
+          "notes": "### Changed\n\n- **A runbook link no longer shows the runbook** (BUG-027; the owner, 2026-12-10). `?view=runbook&id=N` opened the runbook full screen, but Send to terminal did not work there: the page is a frame, with no Termix app around it. The page now shows only the runbook's number, its title (one plain read) and one large **Open in Termix** button, with a line that says the runbook opens in the app. The button opens Termix in a new browser tab with the Runbooks tab on that runbook, as in 1.4.18. A bad id, or a runbook the person may not see, still says so. The link does not change. Upstream Termix 26.12.0 runs it; it needs no patched Termix.",
+          "publishedAt": "2026-12-10T22:37:59Z"
+        },
         {
           "version": "1.4.18",
           "api": "2",
