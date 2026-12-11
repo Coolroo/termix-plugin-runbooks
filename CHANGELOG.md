@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.20
+
+### Changed
+
+- **A runbook link to no runbook says Back to Termix** (BUG-029; the owner, 2026-12-11). For a bad id, or a runbook the person may not see, the link page's button said **Open in Termix**, though there is no runbook to open. It now says **Back to Termix**, and opens the app as before, with no runbook noted.
+- **The link page no longer explains Send to terminal** (BUG-028; the owner, 2026-12-10). The line under **Open in Termix** now says only that the runbook opens in the Termix app, in a new browser tab.
+
 ## 1.4.19
 
 ### Changed

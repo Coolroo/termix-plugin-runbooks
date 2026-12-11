@@ -125,7 +125,7 @@ describe("runbook links", () => {
     });
   });
 
-  it("says so for a bad id, and notes nothing", async () => {
+  it("says so for a bad id, offers Back to Termix, and notes nothing", async () => {
     for (const id of ["abc", "-3", "0", "4.2"]) {
       const client = api();
       await renderLink(client, id);
@@ -134,13 +134,14 @@ describe("runbook links", () => {
           `Runbook ${id} does not exist or is not available to you.`,
         ),
       ).toBeTruthy();
-      fireEvent.click(await screen.findByText(locales.link.openInTermix));
+      expect(screen.queryByText(locales.link.openInTermix)).toBeNull();
+      fireEvent.click(await screen.findByText(locales.link.backToTermix));
       cleanup();
     }
     expect(localStorage.getItem(PENDING_KEY)).toBeNull();
   });
 
-  it("says so for a runbook the server does not give, and notes nothing", async () => {
+  it("says so for a runbook the server does not give, offers Back to Termix, and notes nothing", async () => {
     await renderLink(api(false), "12");
     expect(
       await screen.findByText(
@@ -148,7 +149,8 @@ describe("runbook links", () => {
       ),
     ).toBeTruthy();
     expect(screen.queryByText(locales.link.opensInApp)).toBeNull();
-    fireEvent.click(await screen.findByText(locales.link.openInTermix));
+    expect(screen.queryByText(locales.link.openInTermix)).toBeNull();
+    fireEvent.click(await screen.findByText(locales.link.backToTermix));
     expect(localStorage.getItem(PENDING_KEY)).toBeNull();
   });
 
