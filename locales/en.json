@@ -482,8 +482,9 @@
   },
   "link": {
     "openInTermix": "Open in Termix",
+    "backToTermix": "Back to Termix",
     "runbook": "Runbook {{id}}",
-    "opensInApp": "The runbook opens in the Termix app, in a new browser tab. Send to terminal works there.",
+    "opensInApp": "The runbook opens in the Termix app, in a new browser tab.",
     "notFound": "Runbook {{id}} does not exist or is not available to you."
   },
   "error": {

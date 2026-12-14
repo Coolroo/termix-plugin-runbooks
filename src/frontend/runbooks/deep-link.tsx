@@ -109,6 +109,8 @@ export function createRunbookLink(app: TermixApp) {
     const title = useRunbookTitle(id);
     const missing = id === null || title === null;
     const appLink = termix ? `${termix}/` : null;
+    // A link to no runbook only takes the person back to the app (1.4.20).
+    const label = app.t(missing ? "link.backToTermix" : "link.openInTermix");
 
     return (
       <div className="flex min-h-screen items-center justify-center bg-background px-4 py-10 text-foreground">
@@ -138,12 +140,12 @@ export function createRunbookLink(app: TermixApp) {
                   if (id !== null && title !== null) rememberRunbook(id);
                 }}
               >
-                {app.t("link.openInTermix")}
+                {label}
               </a>
             </Button>
           ) : (
             <Button size="lg" className={BIG_BUTTON} disabled>
-              {app.t("link.openInTermix")}
+              {label}
             </Button>
           )}
           {missing ? null : (
