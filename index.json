@@ -4,7 +4,7 @@
   "name": "Coolroo Plugins",
   "apiVersion": 1,
   "publicKey": "ugy5pNjobUFpYKk3hLVBBeYiKvfEwYvVxUmjD2YbA+E=",
-  "updatedAt": "2026-12-10T22:37:59.000Z",
+  "updatedAt": "2026-12-14T20:13:29.000Z",
   "plugins": [
     {
       "id": "haw",
@@ -416,6 +416,32 @@
       "docs": "https://github.com/Coolroo/termix-plugin-runbooks/tree/main/docs",
       "versions": [],
       "gated": [
+        {
+          "version": "1.4.20",
+          "api": "2",
+          "url": "https://github.com/Coolroo/termix-plugin-runbooks/releases/download/v1.4.20/runbooks-1.4.20.tmxplug",
+          "sha256": "068e047eadc3003e43a4a97dd3a24388883ff723a8430264f9838b295eea8c0e",
+          "signature": "xQdkWJ1j0oCNDh2sbTD/ianTD6U4LdcR85fik9INSEso+cXSKTGnOqDEXsGoXGVYW5JIHftDJ7zHVrucVl69CQ==",
+          "size": 1361066,
+          "capabilities": [
+            "db:own",
+            "network:serve",
+            "ui:surface",
+            "hosts:read",
+            "ssh:connect",
+            "credentials:use",
+            "network:outbound",
+            "network:probe",
+            "secrets:own"
+          ],
+          "engine": {
+            "api": "^2.9",
+            "termix": ">=26.12.0"
+          },
+          "releaseNotesUrl": "https://github.com/Coolroo/termix-plugin-runbooks/releases/tag/v1.4.20",
+          "notes": "### Changed\n\n- **A runbook link to no runbook says Back to Termix** (BUG-029; the owner, 2026-12-11). For a bad id, or a runbook the person may not see, the link page's button said **Open in Termix**, though there is no runbook to open. It now says **Back to Termix**, and opens the app as before, with no runbook noted.\n- **The link page no longer explains Send to terminal** (BUG-028; the owner, 2026-12-10). The line under **Open in Termix** now says only that the runbook opens in the Termix app, in a new browser tab.",
+          "publishedAt": "2026-12-14T20:13:29Z"
+        },
         {
           "version": "1.4.19",
           "api": "2",
