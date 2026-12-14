@@ -27,7 +27,9 @@ The list has three sections, **Open**, **Done** and **Abandoned**, each with its
 - **Rename a folder.** Hover a folder and press its pencil button. Every runbook in it moves to the new name, in all three sections. A name that is another folder in other letters merges the two.
 - A folder exists only while a runbook is in it. Agents usually set it when they make a runbook, from their task's board; you can always move it. Moves and renames are in Termix's audit log.
 
-An agent can also give you a link to a runbook, like `https://<your Termix address>/?view=runbook&id=12`. It opens a full-screen page, after you sign in if you were signed out. The page shows the runbook's number and title, and one large **Open in Termix** button, which opens Termix in a new browser tab with the Runbooks tab on that runbook. Do the steps there: Send to terminal needs the app (1.4.19). The page shows no steps.
+An agent can also give you a link to a runbook, like `https://<your Termix address>/?view=runbook&id=12`. On Termix 26.12.1 or later it opens the Termix app in the same browser tab, after you sign in if you were signed out, with the Runbooks tab on that runbook (1.4.21). A link to a runbook that does not exist, or that you may not see, opens the list and says so.
+
+On Termix 26.12.0, and in the Termix desktop app, the link opens a full-screen page instead. The page shows the runbook's number and title, and one large **Open in Termix** button, which opens Termix in a new browser tab with the Runbooks tab on that runbook. Do the steps there: Send to terminal needs the app (1.4.19). The page shows no steps.
 
 A runbook shows its summary, its values and its steps in order. Each step shows its kind, so you see at a glance who does it and how (1.4.1):
 

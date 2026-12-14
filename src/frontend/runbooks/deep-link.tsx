@@ -9,6 +9,10 @@
  * and title, and "Open in Termix", which notes the id in the plugin's own
  * localStorage (the shell keeps it for every frame of Runbooks) and opens
  * the app in a new browser tab, where the Runbooks tab opens on that runbook.
+ *
+ * From Termix 26.12.1 the link opens the app itself, on the Runbooks tab
+ * (appViews, 1.4.21), and this page shows only in the desktop app and on an
+ * older Termix.
  */
 
 import { useEffect, useState } from "react";

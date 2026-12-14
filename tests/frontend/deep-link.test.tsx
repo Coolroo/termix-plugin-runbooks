@@ -8,6 +8,7 @@ import {
   rememberRunbook,
   takePendingRunbook,
 } from "../../src/frontend/runbooks/deep-link";
+import * as plugin from "../../src/frontend/index";
 import { locales, makeRunbook, manifest, useRenderedApp } from "./helpers";
 
 const renderApp = useRenderedApp();
@@ -228,6 +229,112 @@ describe("runbook links", () => {
       await screen.findByText("logs", { selector: "strong" }),
     ).toBeTruthy();
     expect(client.get).toHaveBeenCalledWith("/runbooks/12");
+  });
+
+  it("registers the link as an app view, and keeps the link page", () => {
+    const registerTab = vi.fn();
+    plugin.activate({
+      registerRailItem: vi.fn(),
+      registerTab,
+      registerSettingsComponent: vi.fn(),
+      t: (key: string) => key,
+      frame: { role: "view" },
+    } as never);
+    expect(registerTab).toHaveBeenCalledWith(
+      "runbooks",
+      expect.any(Function),
+      expect.objectContaining({
+        appViews: ["runbook"],
+        standalone: expect.any(Function),
+        standaloneViews: ["runbook"],
+      }),
+    );
+  });
+
+  it("shows the runbook a link opened the app on", async () => {
+    const error = vi.spyOn(toast, "error");
+    const client = api();
+    const rendered = await renderApp(client);
+    rendered.renderTab("runbooks", {
+      tab: {
+        id: "runbooks",
+        type: "runbooks",
+        label: "Runbooks",
+        data: { viewLink: { view: "runbook", params: { id: "12" } } },
+      },
+    });
+    expect(
+      await screen.findByText("logs", { selector: "strong" }),
+    ).toBeTruthy();
+    expect(client.get).toHaveBeenCalledWith("/runbooks/12");
+    expect(error).not.toHaveBeenCalled();
+  });
+
+  it("shows the list, with the reason, for a link with a bad id or none", async () => {
+    for (const params of [
+      { id: "abc" },
+      { id: "0" },
+      { id: "12; drop" },
+      {},
+    ] as Record<string, string>[]) {
+      const error = vi.spyOn(toast, "error");
+      const client = api();
+      const rendered = await renderApp(client);
+      rendered.renderTab("runbooks", {
+        tab: {
+          id: "runbooks",
+          type: "runbooks",
+          label: "Runbooks",
+          data: { viewLink: { view: "runbook", params } },
+        },
+      });
+      expect(await screen.findByText("Rotate logs")).toBeTruthy();
+      expect(error).toHaveBeenCalledWith(
+        `Runbook ${params.id ?? ""} does not exist or is not available to you.`,
+      );
+      expect(
+        client.get.mock.calls.some(([url]) => url.startsWith("/runbooks/")),
+      ).toBe(false);
+      cleanup();
+      error.mockRestore();
+    }
+  });
+
+  it("falls back to the list when a linked runbook is not there", async () => {
+    const error = vi.spyOn(toast, "error");
+    const client = api(false);
+    const rendered = await renderApp(client);
+    rendered.renderTab("runbooks", {
+      tab: {
+        id: "runbooks",
+        type: "runbooks",
+        label: "Runbooks",
+        data: { viewLink: { view: "runbook", params: { id: "13" } } },
+      },
+    });
+    expect(await screen.findByText("Rotate logs")).toBeTruthy();
+    await waitFor(() =>
+      expect(error).toHaveBeenCalledWith(
+        "Runbook 13 does not exist or is not available to you.",
+      ),
+    );
+  });
+
+  it("leaves the list alone for another view's link", async () => {
+    const error = vi.spyOn(toast, "error");
+    const client = api();
+    const rendered = await renderApp(client);
+    rendered.renderTab("runbooks", {
+      tab: {
+        id: "runbooks",
+        type: "runbooks",
+        label: "Runbooks",
+        data: { viewLink: { view: "other", params: { id: "12" } } },
+      },
+    });
+    expect(await screen.findByText("Rotate logs")).toBeTruthy();
+    expect(client.get).not.toHaveBeenCalledWith("/runbooks/12");
+    expect(error).not.toHaveBeenCalled();
   });
 
   it("falls back to the list when the runbook is not there", async () => {

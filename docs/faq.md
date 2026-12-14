@@ -129,6 +129,10 @@ An agent amended step 3: 3a is a fixed version of it (step 3 then says "Replaced
 
 Its fixed version is live. Skip the fixed version first, then reopen the replaced step. Once the fixed version ran, the replaced step stays replaced: ask the agent to amend the fixed version instead.
 
+## Why does a runbook link show a page with Open in Termix?
+
+Your Termix is older than 26.12.1, or you opened the link in the Termix desktop app. Termix 26.12.1 lets a link open the app itself, and Runbooks 1.4.21 uses that: the link opens the app in the same browser tab, on the runbook. On an older Termix the link opens a full-screen page with the runbook's number and title; press **Open in Termix** there, and the runbook opens in the app in a new browser tab. See [Runbook links](index.md).
+
 ## Limits
 
 - Output: at most 256 KB of standard output and of standard error is kept per run; a run that went over is marked "Output cut".
