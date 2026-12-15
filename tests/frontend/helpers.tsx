@@ -51,13 +51,18 @@ async function renderApp(
   if (!registered) {
     throw new Error("call useRenderedApp() at the top of the test file");
   }
-  rendered = await renderWithApp(plugin, {
+  const app = await renderWithApp(plugin, {
     manifest,
     locales,
     api: api as never,
     ...options,
   });
-  return rendered;
+  // Deactivating takes the plugin's views out of the page: a state change
+  // like any other a test makes, so it runs inside act.
+  const deactivate = app.deactivate;
+  app.deactivate = () => act(() => deactivate());
+  rendered = app;
+  return app;
 }
 
 /**
@@ -106,6 +111,9 @@ export async function openRunbook(
     await screen.findByRole("heading", { name: shows });
   } else if (shows) {
     await shows();
+  } else {
+    // Its own heading shows once GET /runbooks/:id is answered.
+    await screen.findByRole("heading", { level: 2, name: title });
   }
   return app;
 }

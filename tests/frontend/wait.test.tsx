@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, screen, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { formatWait } from "../../src/frontend/ui/format";
 import {
   card,
@@ -131,7 +131,7 @@ describe("wait timers in the UI", () => {
       (dialog.querySelector("[data-early-start]") as HTMLElement).className,
     ).toContain("text-warning");
     fireEvent.click(dialog.querySelector("[data-early-start]")!);
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(client.post).toHaveBeenCalledWith("/steps/2/run", {
         revision: 1,
         commandHash: "b".repeat(64),
@@ -147,18 +147,14 @@ describe("wait timers in the UI", () => {
     fireEvent.click(within(card(2)).getByText(locales.step.run));
     const dialog = await screen.findByRole("alertdialog");
     fireEvent.click(dialog.querySelector("[data-early-cancel]")!);
-    await vi.waitFor(() =>
-      expect(screen.queryByRole("alertdialog")).toBeNull(),
-    );
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
     const send = within(card(2))
       .getByText(locales.step.send)
       .closest("button")!;
-    await vi.waitFor(() => expect(send.disabled).toBe(false));
+    await waitFor(() => expect(send.disabled).toBe(false));
     fireEvent.click(send);
     await pressEscape("alertdialog");
-    await vi.waitFor(() =>
-      expect(screen.queryByRole("alertdialog")).toBeNull(),
-    );
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
     expect(client.post).not.toHaveBeenCalled();
   });
 
@@ -191,13 +187,13 @@ describe("wait timers in the UI", () => {
         .getAllByRole("button")
         .find((b) => b.textContent?.startsWith(locales.run.confirm))!,
     );
-    await vi.waitFor(() => expect(client.post).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(client.post).toHaveBeenCalledTimes(1));
     await screen.findByText(
       "The wait is not over: 1:15 left (let the service restart)",
     );
     dialog = screen.getByRole("alertdialog");
     fireEvent.click(dialog.querySelector("[data-early-start]")!);
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(client.post).toHaveBeenLastCalledWith("/steps/2/run", {
         revision: 1,
         commandHash: "b".repeat(64),
@@ -237,7 +233,7 @@ describe("a run started early", () => {
       return answer;
     });
     await open(client, false);
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(card(2).querySelector("[data-started-early]")?.textContent).toBe(
         "started 36 s early",
       ),

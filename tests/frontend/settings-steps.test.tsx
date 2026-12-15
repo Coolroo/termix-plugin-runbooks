@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, screen, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import {
   card,
   clickStep,
@@ -150,7 +150,7 @@ const apply = (id: number) =>
 
 /** Waits until the card has read core's values. */
 const readDone = (id: number) =>
-  vi.waitFor(() =>
+  waitFor(() =>
     expect(card(id).querySelector("[data-settings-now]")).toBeTruthy(),
   );
 
@@ -292,7 +292,7 @@ describe("settings steps on the page (f-b1307b00)", () => {
       expect(dialog.textContent).toContain('"a"\n→ "a,b"');
       expect(dialog.textContent).toContain(locales.settingsStep.asYou);
       await pick(locales.settingsStep.apply);
-      await vi.waitFor(() => expect(posts).toHaveLength(2));
+      await waitFor(() => expect(posts).toHaveLength(2));
       expect(posts[0]).toEqual({
         url: "/steps/1/settings",
         body: {
@@ -348,7 +348,7 @@ describe("settings steps on the page (f-b1307b00)", () => {
     await readDone(1);
     fireEvent.click(apply(1));
     await pick(locales.settingsStep.apply);
-    await vi.waitFor(() => expect(posts).toHaveLength(2));
+    await waitFor(() => expect(posts).toHaveLength(2));
     expect(posts[1].body).toEqual({
       runId: 31,
       outcome: "failed",
@@ -369,7 +369,7 @@ describe("settings steps on the page (f-b1307b00)", () => {
     await readDone(1);
     fireEvent.click(apply(1));
     await pick(locales.settingsStep.apply);
-    await vi.waitFor(() => expect(posts).toHaveLength(2));
+    await waitFor(() => expect(posts).toHaveLength(2));
     expect(posts[1].body).toMatchObject({
       outcome: "failed",
       status: 403,
@@ -441,11 +441,11 @@ describe("settings steps on the page (f-b1307b00)", () => {
     fireEvent.click(apply(1));
     await pick(locales.settingsStep.apply);
     const repeat = await screen.findByRole("alertdialog");
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(repeat.textContent).toContain(locales.repeat.titleStep),
     );
     await pick(locales.repeat.again);
-    await vi.waitFor(() => expect(bodies).toHaveLength(2));
+    await waitFor(() => expect(bodies).toHaveLength(2));
     expect(bodies[1]).toMatchObject({ confirmRepeat: true });
   });
 
@@ -520,7 +520,7 @@ describe("settings steps on the page (f-b1307b00)", () => {
     it(`refuses ${what}`, async () => {
       fakeCore(core);
       await open(makeRunbook([settingsStep({ id: 1 })], { title: "Paths" }));
-      await vi.waitFor(() =>
+      await waitFor(() =>
         expect(
           card(1)
             .querySelector("[data-settings-refused]")
@@ -542,7 +542,7 @@ describe("settings steps on the page (f-b1307b00)", () => {
           title: "Paths",
         }),
       );
-      await vi.waitFor(() =>
+      await waitFor(() =>
         expect(
           card(1)
             .querySelector("[data-settings-refused]")
@@ -593,11 +593,11 @@ describe("settings steps on the page (f-b1307b00)", () => {
     const { client } = await open(
       makeRunbook([settingsStep({ id: 1 })], { title: "Paths" }),
     );
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(card(1).querySelector("[data-settings-mark-failed]")).toBeTruthy(),
     );
     fireEvent.click(card(1).querySelector("[data-settings-mark-failed]")!);
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(client.post).toHaveBeenCalledWith("/steps/1/manual", {
         outcome: "failed",
         note: "",
@@ -640,7 +640,7 @@ describe("settings steps on the page (f-b1307b00)", () => {
       makeRunbook([settingsStep({ id: 1 })], { title: "Paths" }),
       post,
     );
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(card(1).querySelector("[data-settings-by-hand]")).toBeTruthy(),
     );
     const box = card(1);
@@ -660,7 +660,7 @@ describe("settings steps on the page (f-b1307b00)", () => {
     );
     fireEvent.click(box.querySelector("[data-settings-set-by-hand]")!);
     await pick(locales.settingsStep.byHand.done);
-    await vi.waitFor(() => expect(posts).toHaveLength(1));
+    await waitFor(() => expect(posts).toHaveLength(1));
     expect(posts[0]).toEqual({
       url: "/steps/1/settings",
       body: { revision: 1, settingsHash: "h".repeat(64), manual: true },
@@ -699,7 +699,7 @@ describe("settings steps on the page (f-b1307b00)", () => {
         { title: "Paths" },
       ),
     );
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(card(1).querySelector("[data-settings-by-hand]")).toBeTruthy(),
     );
     expect(card(1).querySelector("[data-settings-open-plugins]")).toBeNull();
@@ -728,7 +728,7 @@ describe("settings steps on the page (f-b1307b00)", () => {
       ),
     );
     // Read: both values are as asked now.
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(
         card(1).querySelectorAll('[data-settings-row][data-same="true"]'),
       ).toHaveLength(2),
@@ -741,7 +741,7 @@ describe("settings steps on the page (f-b1307b00)", () => {
       box.querySelector("textarea[placeholder]")?.getAttribute("placeholder"),
     ).not.toBe(locales.run.pastePlaceholder);
     fireEvent.click(box.querySelector('[data-settings-end="done"]')!);
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(client.post).toHaveBeenCalledWith("/steps/1/settings/end", {
         runId: 31,
         outcome: "done",

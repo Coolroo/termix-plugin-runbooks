@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, screen, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { toast } from "sonner";
 import {
   card,
@@ -113,7 +113,7 @@ describe("a Run the server refuses", () => {
       "Not done yet: 1. Restart. Run this step anyway?",
     );
     await pick(locales.order.anyway);
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(client.post).toHaveBeenLastCalledWith("/steps/2/run", {
         revision: 1,
         commandHash: "b".repeat(64),
@@ -130,9 +130,7 @@ describe("a Run the server refuses", () => {
     await runStep2();
     await screen.findByText(locales.order.title);
     await pressEscape("alertdialog");
-    await vi.waitFor(() =>
-      expect(screen.queryByRole("alertdialog")).toBeNull(),
-    );
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
     expect(client.post).toHaveBeenCalledTimes(1);
   });
 
@@ -141,10 +139,10 @@ describe("a Run the server refuses", () => {
     const client = await open(answers(conflict({ code: "stale" })));
     const before = gets(client);
     await runStep2();
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(error).toHaveBeenCalledWith(locales.error.stale),
     );
-    await vi.waitFor(() => expect(gets(client)).toBeGreaterThan(before));
+    await waitFor(() => expect(gets(client)).toBeGreaterThan(before));
     expect(client.post).toHaveBeenCalledTimes(1);
   });
 
@@ -152,7 +150,7 @@ describe("a Run the server refuses", () => {
     const error = vi.spyOn(toast, "error");
     await open(answers({ response: { status: 400, data: { error: "no" } } }));
     await runStep2();
-    await vi.waitFor(() => expect(error).toHaveBeenCalledWith("no"));
+    await waitFor(() => expect(error).toHaveBeenCalledWith("no"));
   });
 });
 
@@ -170,7 +168,7 @@ describe("a Make it the server refuses", () => {
       "Not done yet: 1. Restart. Do this step anyway?",
     );
     await pick(locales.secretStep.orderAnyway);
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(client.post).toHaveBeenLastCalledWith("/steps/4/secret", {
         revision: 2,
         outOfOrder: true,
@@ -191,7 +189,7 @@ describe("a Make it the server refuses", () => {
     make();
     await screen.findByText("The wait is not over: 1:15 left (let it settle)");
     await pick(locales.wait.anyway);
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(client.post).toHaveBeenLastCalledWith("/steps/4/secret", {
         revision: 2,
         waitAnyway: true,
@@ -204,10 +202,10 @@ describe("a Make it the server refuses", () => {
     const client = await open(answers(conflict({ code: "stale" })));
     const before = gets(client);
     make();
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(error).toHaveBeenCalledWith(locales.error.stale),
     );
-    await vi.waitFor(() => expect(gets(client)).toBeGreaterThan(before));
+    await waitFor(() => expect(gets(client)).toBeGreaterThan(before));
     expect(client.post).toHaveBeenCalledTimes(1);
   });
 
@@ -218,8 +216,8 @@ describe("a Make it the server refuses", () => {
     );
     const before = gets(client);
     make();
-    await vi.waitFor(() => expect(error).toHaveBeenCalledWith("by hand now"));
-    await vi.waitFor(() => expect(gets(client)).toBeGreaterThan(before));
+    await waitFor(() => expect(error).toHaveBeenCalledWith("by hand now"));
+    await waitFor(() => expect(gets(client)).toBeGreaterThan(before));
   });
 });
 
@@ -244,12 +242,12 @@ describe("step and runbook actions", () => {
     );
     const skips = within(card(1)).getAllByText(locales.step.skip);
     fireEvent.click(skips[skips.length - 1]);
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(client.post).toHaveBeenCalledWith("/steps/1/skip", {
         reason: "not needed",
       }),
     );
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(card(1).textContent).toContain("Skipped: not needed"),
     );
   });
@@ -257,10 +255,10 @@ describe("step and runbook actions", () => {
   it("Reopen posts with no body and shows the answer", async () => {
     const client = await open(answers(changed(3, { status: "pending" })));
     fireEvent.click(within(card(3)).getByText(locales.step.reopen));
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(client.post.mock.calls[0]).toEqual(["/steps/3/reopen"]),
     );
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(within(card(3)).queryByText(locales.step.reopen)).toBeNull(),
     );
   });
@@ -270,12 +268,12 @@ describe("step and runbook actions", () => {
       answers(changed(1, { hideOutputFromAgents: true })),
     );
     fireEvent.click(within(card(1)).getByText(locales.step.hideFromAgents));
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(client.post).toHaveBeenCalledWith("/steps/1/hide", {
         hidden: true,
       }),
     );
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(within(card(1)).getByText(locales.step.hidden)).toBeTruthy(),
     );
   });
@@ -289,12 +287,12 @@ describe("step and runbook actions", () => {
     fireEvent.focus(box);
     fireEvent.change(box, { target: { value: "checked" } });
     fireEvent.blur(box);
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(client.post).toHaveBeenCalledWith("/steps/1/note", {
         ownerNote: "checked",
       }),
     );
-    await vi.waitFor(() => expect(gets(client)).toBeGreaterThan(before));
+    await waitFor(() => expect(gets(client)).toBeGreaterThan(before));
     // Saving a note never makes the buttons wait.
     expect(
       within(card(1)).getByText(locales.step.skip).closest("button")!.disabled,
@@ -308,23 +306,23 @@ describe("step and runbook actions", () => {
       return { data: runbook({ status }) };
     });
     fireEvent.click(screen.getByText(locales.runbook.markDone));
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(client.post).toHaveBeenCalledWith("/runbooks/7/status", {
         status: "done",
       }),
     );
     // Closed: the steps have no buttons, so Reopen is the runbook's.
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(screen.queryByText(locales.runbook.markDone)).toBeNull(),
     );
     fireEvent.click(screen.getByText(locales.runbook.reopen));
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(client.post).toHaveBeenLastCalledWith("/runbooks/7/status", {
         status: "open",
       }),
     );
     fireEvent.click(await screen.findByText(locales.runbook.abandon));
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(client.post).toHaveBeenLastCalledWith("/runbooks/7/status", {
         status: "abandoned",
       }),
@@ -344,15 +342,13 @@ describe("step and runbook actions", () => {
       };
     });
     fireEvent.click(within(card(1)).getByText(locales.step.hideFromAgents));
-    await vi.waitFor(() =>
-      expect(error).toHaveBeenCalledWith("step is closed"),
-    );
+    await waitFor(() => expect(error).toHaveBeenCalledWith("step is closed"));
     const hide = within(card(1))
       .getByText(locales.step.hideFromAgents)
       .closest("button")!;
-    await vi.waitFor(() => expect(hide.disabled).toBe(false));
+    await waitFor(() => expect(hide.disabled).toBe(false));
     fireEvent.click(hide);
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(error).toHaveBeenCalledWith(locales.error.generic),
     );
   });

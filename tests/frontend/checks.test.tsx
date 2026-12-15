@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, screen, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import {
   card,
   fakeApi,
@@ -149,7 +149,7 @@ describe("checks in the UI", () => {
       { target: { value: "0" } },
     );
     fireEvent.click(within(box).getByText(locales.run.markDone));
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(client.post).toHaveBeenCalledWith("/runs/12/complete", {
         pastedOutput: "active\n",
         outcome: "done",

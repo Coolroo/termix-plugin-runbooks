@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render } from "@testing-library/react";
+import { fireEvent, render, waitFor } from "@testing-library/react";
 import { Markdown } from "../../src/frontend/ui/Markdown";
 import { fillMarkdown } from "../../src/shared/fill";
 import {
@@ -90,9 +90,10 @@ describe("values in a step's text (1.4.3)", () => {
     expect(card(1).querySelector("code")!.textContent).toBe("100.64.0.7");
     expect(card(1).querySelector("strong")!.textContent).toBe("Connected");
     expect(card(1).querySelector("[data-missing]")).toBeNull();
-    const block = card(1).querySelector("[data-code-block]")!;
-    fireEvent.click(block.querySelector("[data-copy]")!);
+    const copy = card(1).querySelector("[data-code-block] [data-copy]")!;
+    fireEvent.click(copy);
     expect(writeText).toHaveBeenCalledWith("tailscale ping 100.64.0.7");
+    await waitFor(() => expect(copy.textContent).toBe(locales.step.copied));
   });
 
   it("marks a value not set yet, names it, and keeps Done and Failed", async () => {
@@ -114,7 +115,7 @@ describe("values in a step's text (1.4.3)", () => {
         .disabled,
     ).toBe(false);
     fireEvent.click(done);
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(client.post).toHaveBeenCalledWith("/steps/2/manual", {
         outcome: "done",
         note: "",

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, screen, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import {
   card,
   clickStep,
@@ -75,7 +75,7 @@ describe("decision steps on the page (T-025)", () => {
     fireEvent.click(radios[1]);
     expect(confirmButton(1).disabled).toBe(false);
     fireEvent.click(confirmButton(1));
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(client.post).toHaveBeenCalledWith("/steps/1/decide", {
         revision: 1,
         chosen: ["rollback"],
@@ -105,7 +105,7 @@ describe("decision steps on the page (T-025)", () => {
     fireEvent.click(boxes[0]);
     expect(confirmButton(1).disabled).toBe(false);
     fireEvent.click(confirmButton(1));
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(client.post).toHaveBeenCalledWith("/steps/1/decide", {
         revision: 1,
         chosen: ["retry", "stop"],
@@ -152,7 +152,7 @@ describe("decision steps on the page (T-025)", () => {
     expect(dialog.textContent).toContain(locales.decision.reopenTitle);
     expect(dialog.textContent).toContain("2. Roll back");
     fireEvent.click(within(dialog).getByText(locales.decision.reopen));
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(client.post).toHaveBeenCalledWith("/steps/1/reopen"),
     );
   });

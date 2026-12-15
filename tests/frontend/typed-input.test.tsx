@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, screen, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { CurrentUser } from "@termix-ssh/plugin-sdk/frontend";
 import { looksLikePrompt } from "../../src/frontend/running/RunInput";
 import type { Run, Step } from "../../src/frontend/api-types";
@@ -98,13 +98,13 @@ describe("the input line (T-023)", () => {
     );
     fireEvent.change(field(element), { target: { value: "yes" } });
     fireEvent.keyDown(field(element), { key: "Enter" });
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(client.post).toHaveBeenCalledWith("/runs/21/input", {
         text: "yes\n",
         hidden: false,
       }),
     );
-    await vi.waitFor(() => expect(field(element).value).toBe(""));
+    await waitFor(() => expect(field(element).value).toBe(""));
   });
 
   it("lights up and hides what is typed when the output asks for a password", async () => {
@@ -123,7 +123,7 @@ describe("the input line (T-023)", () => {
     expect(within(element).getByText(text.hiddenShort, { exact: false }));
     fireEvent.change(field(element), { target: { value: "hunter22" } });
     fireEvent.click(within(element).getByText(text.send));
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(client.post).toHaveBeenCalledWith("/runs/21/input", {
         text: "hunter22\n",
         hidden: true,
@@ -150,7 +150,7 @@ describe("the input line (T-023)", () => {
     const element = await open(client);
     fireEvent.change(field(element), { target: { value: "become-pw" } });
     fireEvent.keyDown(field(element), { key: "Enter" });
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(client.post).toHaveBeenCalledWith("/runs/21/input", {
         text: "become-pw\r",
         hidden: true,
@@ -171,14 +171,14 @@ describe("the input line (T-023)", () => {
     });
     const element = await open(client);
     fireEvent.click(within(element).getByText(text.end));
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(client.post).toHaveBeenCalledWith("/runs/21/input", {
         text: "",
         hidden: false,
         end: true,
       }),
     );
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(line(element)!.getAttribute("data-run-input")).toBe("ended"),
     );
     expect(within(element).getByText(text.ended)).toBeTruthy();

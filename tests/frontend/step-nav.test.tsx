@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent } from "@testing-library/react";
+import { fireEvent, waitFor } from "@testing-library/react";
 import {
   barItems,
   pressedKey,
@@ -337,7 +337,7 @@ describe("the rail and the bar", () => {
     await open(server(80, 45));
 
     // Steps 1 to 5 are on screen: the window is steps 1 to 11.
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(railSteps()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]),
     );
     expect(
@@ -362,7 +362,7 @@ describe("the rail and the bar", () => {
     Element.prototype.scrollIntoView = vi.fn();
     await open(server(80, 45));
 
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(
         rail()
           .querySelector("[data-rail-view]")
@@ -392,7 +392,7 @@ describe("the rail and the bar", () => {
     Element.prototype.scrollIntoView = scrolled;
     await open(server(20, 3));
 
-    const dot = await vi.waitFor(
+    const dot = await waitFor(
       () => rail().querySelector("[data-rail-step='7']") as HTMLElement,
     );
     expect(dot.getAttribute("aria-label")).toBe("Go to step 7: Step title 7");
@@ -426,7 +426,7 @@ describe("the rail and the bar", () => {
     Element.prototype.scrollIntoView = vi.fn();
     await open(server(80, 45));
 
-    await vi.waitFor(() => expect(rail()).toBeNull());
+    await waitFor(() => expect(rail()).toBeNull());
     expect(bar().querySelector("[data-bar-strip]")).not.toBeNull();
     expect(
       bar().querySelector("[data-bar-item='go-to-step']")!.textContent,
@@ -463,7 +463,7 @@ describe("the rail and the bar", () => {
     expect(bar().querySelector("[data-bar-caption]")!.textContent).toBe(
       "Failed · step 4 of 10 · 3 done",
     );
-    const dot = await vi.waitFor(
+    const dot = await waitFor(
       () => rail().querySelector("[data-rail-step='4']") as HTMLElement,
     );
     expect(dot.getAttribute("data-state")).toBe("failed");
@@ -550,7 +550,7 @@ describe("the rail and the bar", () => {
     expect(bar().querySelector("[data-bar-item='go-to-step']")).toBeNull();
     expect(line()).toBe("100%");
     expect(card(9).hasAttribute("aria-current")).toBe(false);
-    const dot = await vi.waitFor(
+    const dot = await waitFor(
       () => rail().querySelector("[data-rail-step='9']") as HTMLElement,
     );
     expect(dot.getAttribute("data-state")).toBe("pending");
@@ -574,7 +574,7 @@ describe("the rail and the bar", () => {
     await open(
       ended(["done", "done", "not-needed", "skipped", "pending", "pending"]),
     );
-    const progress = await vi.waitFor(
+    const progress = await waitFor(
       () => rail().querySelector("[data-rail-progress]") as HTMLElement,
     );
     // Step 4 (skipped) is the last ended one: three rows below step 1.

@@ -5,7 +5,7 @@
  * card offers Continue from item N. A one-command step looks as before.
  */
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, screen, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import {
   buttons,
   card,
@@ -172,7 +172,7 @@ describe("a sequence step's card", () => {
         .getAllByRole("button")
         .find((b) => b.textContent?.startsWith(locales.run.confirm))!,
     );
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(post).toHaveBeenCalledWith("/steps/2/run", {
         revision: 1,
         commandHash: "c".repeat(64),
@@ -292,7 +292,7 @@ describe("a sequence step's card", () => {
       el.querySelector('[data-item="1"] [data-item-time]')!.textContent,
     ).toBe("0:05");
     fireEvent.click(el.querySelector("[data-skip-delay]")!);
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(post).toHaveBeenCalledWith("/steps/2/skip-delay"),
     );
     // Stop is there while it runs.
@@ -398,7 +398,7 @@ describe("a sequence step's card", () => {
         .getAllByRole("button")
         .find((b) => b.textContent?.startsWith(locales.continue.confirm))!,
     );
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(post).toHaveBeenCalledWith("/steps/2/continue", {
         revision: 1,
         commandHash: "c".repeat(64),

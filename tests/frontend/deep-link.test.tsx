@@ -55,7 +55,10 @@ async function renderLink(client: unknown, id: string) {
       params={new URLSearchParams({ view: "runbook", id })}
     />
   ));
-  return rendered.renderTab("link-test");
+  const view = rendered.renderTab("link-test");
+  // The page has read GET /address once its button links to the app.
+  await waitFor(() => expect(document.querySelector("a[href]")).not.toBeNull());
+  return view;
 }
 
 function api(found = true) {

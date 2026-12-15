@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, screen, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { formatDuration } from "../../src/frontend/ui/format";
 import {
   card,
@@ -152,7 +152,7 @@ describe("a running step", () => {
       .getAllByRole("button")
       .find((button) => button.textContent?.startsWith(locales.stop.confirm))!;
     fireEvent.click(confirmButton);
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(client.post).toHaveBeenCalledWith("/steps/2/stop"),
     );
   });

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, screen, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import {
   card,
   clickStep,
@@ -178,7 +178,7 @@ describe("conditional steps on the page (T-024)", () => {
       "This step is not needed: step 1 is done and step 2 is done. Its rule: only if step 1 failed or step 2 failed.",
     );
     await pick(locales.notNeeded.anyway);
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(client.post).toHaveBeenLastCalledWith("/steps/3/run", {
         revision: 1,
         commandHash: "c".repeat(64),

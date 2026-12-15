@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, screen, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { locales, useRenderedApp } from "./helpers";
 
 const render = useRenderedApp();
@@ -45,7 +45,14 @@ function api(secretSet: boolean) {
 async function show(client: ReturnType<typeof api>) {
   const rendered = await render(client, { isAdmin: true });
   expect(rendered.registered.settingsComponents()).toContain("notify-secret");
-  return rendered.renderSettingsComponent("notify-secret", { running: true });
+  const view = rendered.renderSettingsComponent("notify-secret", {
+    running: true,
+  });
+  // GET /admin/notify is answered: the secret line shows.
+  await waitFor(() =>
+    expect(document.querySelector("[data-notify-secret]")).not.toBeNull(),
+  );
+  return view;
 }
 
 const button = (label: string) =>
@@ -62,7 +69,7 @@ describe("the signing secret section", () => {
       document.querySelector("[data-notify-problem]")!.textContent,
     ).toContain("no signing secret");
     fireEvent.click(button(locales.notify.make));
-    const shown = await vi.waitFor(() => {
+    const shown = await waitFor(() => {
       const box = document.querySelector("[data-notify-shown]");
       expect(box).not.toBeNull();
       return box as HTMLElement;
@@ -88,7 +95,7 @@ describe("the signing secret section", () => {
     await show(api(false));
     await screen.findByText(locales.notify.none);
     fireEvent.click(button(locales.notify.make));
-    const shown = await vi.waitFor(() => {
+    const shown = await waitFor(() => {
       const box = document.querySelector("[data-notify-shown]");
       expect(box).not.toBeNull();
       return box as HTMLElement;
@@ -96,13 +103,13 @@ describe("the signing secret section", () => {
     const copy = within(shown).getByText(locales.notify.copy);
     fireEvent.click(copy);
     expect(writeText).toHaveBeenCalledWith(SECRET);
-    await vi.waitFor(() => expect(copy.textContent).toBe(locales.step.copied));
+    await waitFor(() => expect(copy.textContent).toBe(locales.step.copied));
   });
 
   it("asks before it replaces a secret", async () => {
     const client = api(true);
     await show(client);
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(
         document.querySelector('[data-notify-secret="true"]'),
       ).not.toBeNull(),
@@ -117,7 +124,7 @@ describe("the signing secret section", () => {
     const client = api(true);
     await show(client);
     fireEvent.click(button(locales.notify.test));
-    const result = await vi.waitFor(() => {
+    const result = await waitFor(() => {
       const line = document.querySelector("[data-notify-test]");
       expect(line).not.toBeNull();
       return line as HTMLElement;

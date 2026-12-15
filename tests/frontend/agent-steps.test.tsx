@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { cleanup } from "@testing-library/react";
 import {
   buttons,
   card,
@@ -113,6 +114,8 @@ describe("agent steps", () => {
       "Waiting for the agent (lead)",
     );
     await first.deactivate();
+    // The first app's page goes too, before the second app renders.
+    cleanup();
     await open(api(null));
     expect(document.querySelector("[data-runbook-owner]")).toBeNull();
   });

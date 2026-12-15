@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import {
   buttons,
   card,
@@ -91,6 +91,11 @@ describe("Copy on code blocks", () => {
     expect(writeText).toHaveBeenCalledWith("winget install Git.Git");
     fireEvent.click(blocks[1].querySelector("[data-copy]")!);
     expect(writeText).toHaveBeenLastCalledWith("git version 2.47.0");
+    await waitFor(() =>
+      expect(
+        buttons(1).filter((text) => text === locales.step.copied),
+      ).toHaveLength(2),
+    );
   });
 });
 
@@ -119,7 +124,7 @@ describe("steps run outside Termix", () => {
     ) as HTMLTextAreaElement;
     fireEvent.change(paste, { target: { value: "OsVersion : 10.0.26100" } });
     fireEvent.click(card(2).querySelector('[data-outside-mark="done"]')!);
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(client.post).toHaveBeenCalledWith("/steps/2/manual", {
         outcome: "done",
         note: "",
@@ -172,7 +177,7 @@ describe("steps run outside Termix", () => {
     expect(card(2).querySelector("[data-paste-first]")).toBeNull();
     fireEvent.change(paste, { target: { value: "" } });
     fireEvent.click(failed);
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(client.post).toHaveBeenCalledWith("/steps/2/manual", {
         outcome: "failed",
         note: "",

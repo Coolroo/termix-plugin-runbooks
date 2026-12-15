@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, screen, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import {
   card,
   clickStep,
@@ -102,21 +102,21 @@ describe("the Finish step's Done (1.4.16)", () => {
     );
     // Finish and close is the default: it has the focus.
     const close = dialog.querySelector("[data-finish-close]")!;
-    await vi.waitFor(() => expect(document.activeElement).toBe(close));
+    await waitFor(() => expect(document.activeElement).toBe(close));
     expect(close.textContent).toBe(locales.finish.close);
     expect(dialog.querySelector("[data-finish-tick]")!.textContent).toBe(
       locales.finish.tick,
     );
     expect(client.post).not.toHaveBeenCalled();
     fireEvent.click(close);
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(client.post).toHaveBeenCalledWith(`/steps/${FINISH}/manual`, {
         outcome: "done",
         note: "",
       }),
     );
     // The answer is the closed runbook: header, bar and buttons show it.
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(within(header()).getByText(locales.runbook.status.done)),
     );
     expect(screen.queryByRole("alertdialog")).toBeNull();
@@ -135,14 +135,14 @@ describe("the Finish step's Done (1.4.16)", () => {
     fireEvent.click(doneButton());
     const dialog = await screen.findByRole("alertdialog");
     fireEvent.click(dialog.querySelector("[data-finish-tick]")!);
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(client.post).toHaveBeenCalledWith(`/steps/${FINISH}/manual`, {
         outcome: "done",
         note: "",
         keepOpen: true,
       }),
     );
-    await vi.waitFor(() => expect(doneButton()).toBeNull());
+    await waitFor(() => expect(doneButton()).toBeNull());
     expect(within(header()).getByText(locales.runbook.status.open));
     expect(screen.getByText(locales.runbook.markDone)).toBeTruthy();
     expect(bar().querySelector("[data-bar-caption]")!.textContent).not.toBe(
@@ -156,17 +156,13 @@ describe("the Finish step's Done (1.4.16)", () => {
     fireEvent.click(doneButton());
     const dialog = await screen.findByRole("alertdialog");
     fireEvent.click(dialog.querySelector("[data-finish-cancel]")!);
-    await vi.waitFor(() =>
-      expect(screen.queryByRole("alertdialog")).toBeNull(),
-    );
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
     // The buttons wait while a question is open.
-    await vi.waitFor(() => expect(doneButton().disabled).toBe(false));
+    await waitFor(() => expect(doneButton().disabled).toBe(false));
     fireEvent.click(doneButton());
     await screen.findByRole("alertdialog");
     await pressEscape("alertdialog");
-    await vi.waitFor(() =>
-      expect(screen.queryByRole("alertdialog")).toBeNull(),
-    );
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
     expect(client.post).not.toHaveBeenCalled();
     expect(within(header()).getByText(locales.runbook.status.open));
   });
@@ -183,14 +179,14 @@ describe("the Finish step's Done (1.4.16)", () => {
     ]);
     await open(client);
     fireEvent.click(doneButton());
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(client.post).toHaveBeenCalledWith(`/steps/${FINISH}/manual`, {
         outcome: "done",
         note: "",
       }),
     );
     expect(screen.queryByRole("alertdialog")).toBeNull();
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(within(header()).getByText(locales.runbook.status.done)),
     );
     expect(bar().querySelector("[data-bar-caption]")!.textContent).toBe(
@@ -202,14 +198,14 @@ describe("the Finish step's Done (1.4.16)", () => {
     const client = server(withOpenSteps());
     await open(client);
     fireEvent.click(card(FINISH).querySelector('[data-manual="failed"]')!);
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(client.post).toHaveBeenCalledWith(`/steps/${FINISH}/manual`, {
         outcome: "failed",
         note: "",
       }),
     );
     fireEvent.click(card(2).querySelector('[data-manual="done"]')!);
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(client.post).toHaveBeenCalledWith("/steps/2/manual", {
         outcome: "done",
         note: "",
@@ -230,7 +226,7 @@ describe("the Finish step's Done (1.4.16)", () => {
     const done = card(1).querySelector('[data-manual="done"]')!;
     expect(done.textContent).toBe(locales.step.done);
     fireEvent.click(done);
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(client.post).toHaveBeenCalledWith("/steps/1/manual", {
         outcome: "done",
         note: "",
@@ -324,16 +320,16 @@ describe("the built-in Finish card (1.4.17)", () => {
     expect(dialog.textContent).not.toContain("tick");
     expect(dialog.querySelector("[data-finish-tick]")).toBeNull();
     const close = dialog.querySelector("[data-finish-close]")!;
-    await vi.waitFor(() => expect(document.activeElement).toBe(close));
+    await waitFor(() => expect(document.activeElement).toBe(close));
     expect(client.post).not.toHaveBeenCalled();
     fireEvent.click(close);
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(client.post).toHaveBeenCalledWith("/runbooks/7/status", {
         status: "done",
       }),
     );
     expect(client.post).toHaveBeenCalledTimes(1);
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(within(header()).getByText(locales.runbook.status.done)),
     );
     expect(screen.queryByRole("alertdialog")).toBeNull();
@@ -350,16 +346,12 @@ describe("the built-in Finish card (1.4.17)", () => {
     fireEvent.click(builtInDone());
     const dialog = await screen.findByRole("alertdialog");
     fireEvent.click(dialog.querySelector("[data-finish-cancel]")!);
-    await vi.waitFor(() =>
-      expect(screen.queryByRole("alertdialog")).toBeNull(),
-    );
-    await vi.waitFor(() => expect(builtInDone().disabled).toBe(false));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    await waitFor(() => expect(builtInDone().disabled).toBe(false));
     fireEvent.click(builtInDone());
     await screen.findByRole("alertdialog");
     await pressEscape("alertdialog");
-    await vi.waitFor(() =>
-      expect(screen.queryByRole("alertdialog")).toBeNull(),
-    );
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
     expect(client.post).not.toHaveBeenCalled();
     expect(within(header()).getByText(locales.runbook.status.open));
   });
@@ -368,13 +360,13 @@ describe("the built-in Finish card (1.4.17)", () => {
     const client = plain(endedPlain());
     await open(client);
     fireEvent.click(builtInDone());
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(client.post).toHaveBeenCalledWith("/runbooks/7/status", {
         status: "done",
       }),
     );
     expect(screen.queryByRole("alertdialog")).toBeNull();
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(within(header()).getByText(locales.runbook.status.done)),
     );
   });

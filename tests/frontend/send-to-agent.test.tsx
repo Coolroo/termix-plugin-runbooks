@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, screen } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import {
   card,
   fakeApi,
@@ -73,6 +73,8 @@ describe("Send to agent", () => {
     expect(card(1).querySelector("[data-send-to-agent]")).not.toBeNull();
     expect(card(2).querySelector("[data-send-to-agent]")).not.toBeNull();
     await first.deactivate();
+    // The first app's page goes too, before the second app renders.
+    cleanup();
     await open(api(false));
     expect(document.querySelector("[data-send-to-agent]")).toBeNull();
   });
@@ -103,12 +105,12 @@ describe("Send to agent", () => {
     );
     fireEvent.change(box, { target: { value: "check the spike" } });
     fireEvent.click(prompt.querySelector("[data-send-confirm]")!);
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(client.post).toHaveBeenCalledWith("/steps/2/send-to-agent", {
         note: "check the spike",
       }),
     );
-    await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
   it("sends nothing on Cancel", async () => {
@@ -117,7 +119,7 @@ describe("Send to agent", () => {
     fireEvent.click(card(1).querySelector("[data-send-to-agent]")!);
     const prompt = await screen.findByRole("dialog");
     fireEvent.click(prompt.querySelector("[data-send-cancel]")!);
-    await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(client.post).not.toHaveBeenCalled();
   });
 

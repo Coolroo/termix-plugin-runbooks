@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, screen, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import {
   card,
   chip,
@@ -206,7 +206,7 @@ describe("secret steps", () => {
     // Make a secret has no Done or Failed of its own: Make it is the action.
     expect(card(2).querySelector("[data-manual]")).toBeNull();
     fireEvent.click(body.querySelector("[data-make-secret]")!);
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(client.post).toHaveBeenCalledWith("/steps/2/secret", {
         revision: 3,
       }),
@@ -237,14 +237,14 @@ describe("secret steps", () => {
     expect(field.value).toBe("abcdEFGH1234abcdEFGH");
     expect(save.disabled).toBe(false);
     fireEvent.click(save);
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(client.post).toHaveBeenCalledWith("/steps/3/secret", {
         revision: 3,
         value: "abcdEFGH1234abcdEFGH",
       }),
     );
     // Saved: the field is empty again.
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(
         (card(3).querySelector("[data-secret-value]") as HTMLTextAreaElement)
           .value,
@@ -283,7 +283,7 @@ describe("secret steps", () => {
         .getAllByRole("button")
         .find((b) => b.textContent?.startsWith(locales.secretStep.makeAgain))!,
     );
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(client.post).toHaveBeenLastCalledWith("/steps/2/secret", {
         revision: 3,
         confirmRepeat: true,
@@ -310,7 +310,7 @@ describe("secret steps", () => {
     expect(place.querySelectorAll("[data-copy]")).toHaveLength(3);
     expect(card(4).querySelector("[data-make-secret]")).toBeNull();
     fireEvent.click(body.querySelector('[data-manual="done"]')!);
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(client.post).toHaveBeenCalledWith("/steps/4/manual", {
         outcome: "done",
         note: "",

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, screen, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { toast } from "sonner";
 import {
   OPEN_POLL_MS,
@@ -11,6 +11,7 @@ import {
 import type { TerminalSession } from "../../src/frontend/api-types";
 import {
   fakeApi,
+  flush,
   locales,
   makeRunbook,
   makeStep,
@@ -181,7 +182,7 @@ describe("send to terminal", () => {
     shell.tabs.list = [{ id: "web", parentSplitTabId: "split-1" }];
     clickSend();
 
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(fakes.sendToSession).toHaveBeenCalledWith("web", COMMAND, {
         run: false,
       }),
@@ -203,7 +204,7 @@ describe("send to terminal", () => {
     vi.useFakeTimers();
     const loading = vi.spyOn(toast, "loading");
     clickSend();
-    await vi.advanceTimersByTimeAsync(0);
+    await flush(0);
 
     expect(fakes.open).toHaveBeenCalledTimes(1);
     expect(fakes.open.mock.calls[0][0]).toMatchObject({ id: "1" });
@@ -211,13 +212,13 @@ describe("send to terminal", () => {
 
     // The tab appears, then connects; nothing is recorded before that.
     fakes.sessions.push({ id: "new", hostId: 1, connected: false });
-    await vi.advanceTimersByTimeAsync(OPEN_POLL_MS * 4);
+    await flush(OPEN_POLL_MS * 4);
     expect(fakes.client.post).not.toHaveBeenCalled();
     fakes.sessions[1].connected = true;
-    await vi.advanceTimersByTimeAsync(OPEN_POLL_MS);
+    await flush(OPEN_POLL_MS);
     // Connected: the prompt gets a moment to come up.
     expect(fakes.client.post).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(PROMPT_SETTLE_MS);
+    await flush(PROMPT_SETTLE_MS);
 
     expect(fakes.client.post).toHaveBeenCalledWith("/steps/2/terminal", shown);
     expect(fakes.sendToSession).toHaveBeenCalledWith("new", COMMAND, {
@@ -230,10 +231,10 @@ describe("send to terminal", () => {
     const fakes = await setup();
     vi.useFakeTimers();
     clickSend();
-    await vi.advanceTimersByTimeAsync(0);
+    await flush(0);
     expect(fakes.open).toHaveBeenCalledTimes(1);
 
-    await vi.advanceTimersByTimeAsync(OPEN_TIMEOUT_MS + OPEN_POLL_MS * 2);
+    await flush(OPEN_TIMEOUT_MS + OPEN_POLL_MS * 2);
     expect(error).toHaveBeenCalledWith(
       "The terminal to web-1 did not connect in time. Copy the command instead.",
       expect.objectContaining({ id: expect.anything() }),
@@ -279,7 +280,7 @@ describe("send to terminal", () => {
       .find((button) => button.textContent?.startsWith(locales.repeat.again))!;
     fireEvent.click(again);
 
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(fakes.sendToSession).toHaveBeenCalledWith("web", COMMAND, {
         run: false,
       }),
@@ -297,7 +298,7 @@ describe("send to terminal", () => {
     });
     fakes.sendToSession.mockReturnValue(false);
     clickSend();
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(error).toHaveBeenCalledWith(locales.terminal.sendFailed),
     );
     expect(shell.tabs.setActive).not.toHaveBeenCalled();
@@ -317,7 +318,7 @@ describe("send to terminal", () => {
       ],
     });
     clickSend();
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(error).toHaveBeenCalledWith(
         "web-1 is not an SSH host, so it has no terminal to send to.",
       ),

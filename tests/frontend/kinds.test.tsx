@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import {
   card,
   chip,
@@ -411,7 +411,7 @@ describe("step cards", () => {
     );
     fireEvent.click(row);
     await screen.findByRole("heading", { name: "Check Windows" });
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(card(5).style.borderLeftColor).toBe("rgb(255, 136, 0)"),
     );
     expect(card(7).style.borderLeftColor).toBe("rgb(0, 0, 255)");
@@ -425,7 +425,7 @@ describe("step cards", () => {
     expect(dot.textContent).toBe("Outside Termix");
     expect(dot.getAttribute("aria-label")).toBe("Next: Outside Termix");
     expect(dot.querySelector("svg")).not.toBeNull();
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(
         (dot.querySelector("span[aria-hidden]") as HTMLElement).style
           .background,
@@ -475,7 +475,7 @@ describe("a kind added to the registry", () => {
     expect(card(1).getAttribute("data-kind")).toBe("type-secret");
     expect(chip(1).textContent).toBe("Type a secret");
     expect(chip(1).querySelector("svg")).not.toBeNull();
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(card(1).style.borderColor).toBe("rgb(18, 52, 86)"),
     );
     expect(

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, screen, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import {
   fakeApi,
   locales,
@@ -118,7 +118,7 @@ describe(`${manifest.id} frontend`, () => {
       .getAllByRole("button")
       .find((button) => button.textContent?.startsWith(locales.run.confirm))!;
     fireEvent.click(confirmButton);
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(client.post).toHaveBeenCalledWith("/steps/2/run", {
         revision: 1,
         commandHash: "b".repeat(64),
@@ -204,7 +204,7 @@ describe(`${manifest.id} frontend`, () => {
     fireEvent.click(within(form).getByText("web-1"));
     expect(make.disabled).toBe(false);
     fireEvent.click(make);
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(client.post).toHaveBeenCalledWith("/tokens", {
         name: "lead",
         hostIds: [1],
@@ -216,13 +216,13 @@ describe(`${manifest.id} frontend`, () => {
     const copy = within(box).getByText(locales.step.copy);
     fireEvent.click(copy);
     expect(writeText).toHaveBeenCalledWith("rbk_secret");
-    await vi.waitFor(() => expect(copy.textContent).toBe(locales.step.copied));
+    await waitFor(() => expect(copy.textContent).toBe(locales.step.copied));
 
     // Change the old token's hosts.
     fireEvent.click(within(row).getByText(locales.tokens.editHosts));
     fireEvent.click(within(row).getByText("web-1"));
     fireEvent.click(within(row).getByText(locales.tokens.saveHosts));
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(client.post).toHaveBeenCalledWith("/tokens/5/hosts", {
         hostIds: [2, 1],
       }),

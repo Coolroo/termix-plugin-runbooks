@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, screen, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import {
   card,
   flush,
@@ -108,7 +108,7 @@ describe("VM steps on the page (T-029)", () => {
     );
     const box = card(1);
     expect(box.getAttribute("data-kind")).toBe("vm");
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(
         box.querySelector("[data-vm-state]")?.getAttribute("data-vm-state"),
       ).toBe("off"),
@@ -144,7 +144,7 @@ describe("VM steps on the page (T-029)", () => {
         },
       },
     );
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(card(1).querySelector("[data-vm-refused]")).toBeTruthy(),
     );
     expect(card(1).querySelector("[data-vm-refused]")!.textContent).toContain(
@@ -165,7 +165,7 @@ describe("VM steps on the page (T-029)", () => {
           'Runbooks may not act for people in HAW yet: an admin adds "runbooks" to "Plugins that may act for a person" in HAW\'s settings',
       },
     });
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(
         card(1)
           .querySelector("[data-vm-problem]")
@@ -201,7 +201,7 @@ describe("VM steps on the page (T-029)", () => {
         },
       }),
     });
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(card(1).querySelector("[data-vm-state]")).toBeTruthy(),
     );
     fireEvent.click(vmButton(1));
@@ -209,7 +209,7 @@ describe("VM steps on the page (T-029)", () => {
     expect(dialog.textContent).toContain("build-1");
     expect(dialog.textContent).toContain(locales.vm.asYou);
     await pick(locales.vm.button.start);
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(client.post).toHaveBeenCalledWith("/steps/1/vm", { revision: 1 }),
     );
   });
@@ -241,7 +241,7 @@ describe("VM steps on the page (T-029)", () => {
         return { data: { run: makeRun({ mode: "vm" }), consoleHost: null } };
       },
     });
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(card(1).querySelector("[data-vm-state]")).toBeTruthy(),
     );
     expect(vmButton(1).textContent).toBe(locales.vm.button.stopForce);
@@ -252,13 +252,13 @@ describe("VM steps on the page (T-029)", () => {
     fireEvent.click(vmButton(1));
     await pick(locales.vm.button.stopForce);
     const second = await screen.findByRole("alertdialog");
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(second.textContent).toContain(
         "Turn off build-1 without a shutdown?",
       ),
     );
     await pick(locales.vm.button.stopForce);
-    await vi.waitFor(() => expect(posts).toHaveLength(2));
+    await waitFor(() => expect(posts).toHaveLength(2));
     expect(posts[1]).toEqual({ revision: 1, confirmForce: true });
     expect(client.post).toHaveBeenCalledTimes(2);
   });
@@ -344,18 +344,18 @@ describe("VM steps on the page (T-029)", () => {
     expect(vmButton(1).textContent).toBe(locales.vm.button.console);
     fireEvent.click(vmButton(1));
     await pick(locales.vm.button.console);
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(
         app.shellCalls.some(
           (call) => call.method === "openTab" && call.args[1] === "rdp",
         ),
       ).toBe(true),
     );
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(card(1).querySelector("[data-vm-console-open]")).toBeTruthy(),
     );
     fireEvent.click(card(1).querySelector('[data-vm-end="done"]')!);
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(client.post).toHaveBeenCalledWith("/steps/1/vm/end", {
         outcome: "done",
       }),
@@ -381,7 +381,7 @@ function showPage() {
     configurable: true,
     get: () => "visible",
   });
-  document.dispatchEvent(new Event("visibilitychange"));
+  fireEvent(document, new Event("visibilitychange"));
 }
 
 describe("the VM step reads its VM again (BUG-017)", () => {
@@ -425,15 +425,15 @@ describe("the VM step reads its VM again (BUG-017)", () => {
       },
     });
     await openRunbook(client, { title: "Build", shows: "Make the VM" });
-    await vi.waitFor(() => expect(card(2).getAttribute("data-step")).toBe("2"));
-    await vi.waitFor(() =>
+    await waitFor(() => expect(card(2).getAttribute("data-step")).toBe("2"));
+    await waitFor(() =>
       expect(card(2).querySelector("[data-vm-alert]")).toBeTruthy(),
     );
     expect(vmButton(2).disabled).toBe(true);
     expect(reads(client)).toBe(1);
 
     fireEvent.click(card(1).querySelector('[data-manual="done"]')!);
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(
         card(2).querySelector("[data-vm-state]")?.getAttribute("data-vm-state"),
       ).toBe("off"),
@@ -450,7 +450,7 @@ describe("the VM step reads its VM again (BUG-017)", () => {
       get: (url) => (url.endsWith("/vm") ? NOT_FOUND : undefined),
     });
     await openRunbook(client, { title: "Build", shows: "Start the build VM" });
-    const box = await vi.waitFor(() => {
+    const box = await waitFor(() => {
       const found = card(2).querySelector("[data-vm-alert]") as HTMLElement;
       expect(found).toBeTruthy();
       return found;
@@ -468,7 +468,7 @@ describe("the VM step reads its VM again (BUG-017)", () => {
     expect(card(2).querySelectorAll("[data-vm-read]")).toHaveLength(1);
     expect(card(2).querySelector("[data-vm-age]")).toBeNull();
     fireEvent.click(again);
-    await vi.waitFor(() => expect(reads(client)).toBe(2));
+    await waitFor(() => expect(reads(client)).toBe(2));
   });
 
   it("shows a failed read in the box too", async () => {
@@ -488,7 +488,7 @@ describe("the VM step reads its VM again (BUG-017)", () => {
       };
     });
     await openRunbook(client, { title: "Build", shows: "Start the build VM" });
-    const box = await vi.waitFor(() => {
+    const box = await waitFor(() => {
       const found = card(2).querySelector("[data-vm-alert]") as HTMLElement;
       expect(found).toBeTruthy();
       return found;
@@ -581,13 +581,13 @@ describe("the VM step reads its VM again (BUG-017)", () => {
         : fallback(url),
     );
     await openRunbook(client, { title: "Build", shows: "Make the VM" });
-    await vi.waitFor(() => expect(reads(client)).toBe(1));
-    await vi.waitFor(() =>
+    await waitFor(() => expect(reads(client)).toBe(1));
+    await waitFor(() =>
       expect(card(2).querySelector("[data-vm-reading]")).toBeTruthy(),
     );
     // Step 1 ends while the first read is in flight: no second request yet.
     fireEvent.click(card(1).querySelector('[data-manual="done"]')!);
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(client.post).toHaveBeenCalledWith("/steps/1/manual", {
         outcome: "done",
         note: "",
@@ -595,9 +595,9 @@ describe("the VM step reads its VM again (BUG-017)", () => {
     );
     expect(reads(client)).toBe(1);
     answer(NOT_FOUND);
-    await vi.waitFor(() => expect(reads(client)).toBe(2));
+    await waitFor(() => expect(reads(client)).toBe(2));
     answer(READY);
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(card(2).querySelector("[data-vm-state]")).toBeTruthy(),
     );
     expect(reads(client)).toBe(2);

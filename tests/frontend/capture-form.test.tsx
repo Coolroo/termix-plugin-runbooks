@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, screen, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { toast } from "sonner";
 import {
   endAllCaptures,
@@ -141,7 +141,7 @@ async function sendIt(): Promise<FakeApi> {
   fireEvent.click(await screen.findByText("Check web"));
   await screen.findByText(COMMAND);
   fireEvent.click(within(card()).getByText(locales.step.send));
-  await vi.waitFor(() =>
+  await waitFor(() =>
     expect(card().querySelector("[data-paste-box]")).not.toBeNull(),
   );
   return client;
@@ -183,7 +183,7 @@ describe("Send to terminal leaves the paste box (1.4.12, BUG-024)", () => {
     finish("active");
     fireEvent.change(box(), { target: { value: "active\n" } });
     fireEvent.click(within(card()).getByText(locales.run.markDone));
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(client.post).toHaveBeenCalledWith("/runs/21/complete", {
         pastedOutput: "active\n",
         outcome: "done",
@@ -208,7 +208,7 @@ describe("without a capture, the paste box is as before", () => {
 
     fireEvent.change(box(), { target: { value: "active\n" } });
     fireEvent.click(within(card()).getByText(locales.run.markDone));
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(client.post).toHaveBeenCalledWith("/runs/21/complete", {
         pastedOutput: "active\n",
         outcome: "done",
@@ -223,7 +223,7 @@ describe("without a capture, the paste box is as before", () => {
     rendered.renderTab("runbooks", { isVisible: true });
     fireEvent.click(await screen.findByText("Check web"));
     await screen.findByText(COMMAND);
-    await vi.waitFor(() => expect(box()).not.toBeNull());
+    await waitFor(() => expect(box()).not.toBeNull());
     expect(box().value).toBe("");
     expect(box().placeholder).toBe(locales.run.pastePlaceholder);
     expect(card().querySelector("[data-capture]")).toBeNull();

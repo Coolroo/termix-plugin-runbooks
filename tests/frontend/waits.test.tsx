@@ -8,7 +8,7 @@
  * without a schedule looks as in phase 1.
  */
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, screen, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import {
   card,
   fakeApi,
@@ -323,9 +323,7 @@ describe("a wait item and a retry on the step card", () => {
       "passed",
     ]);
     fireEvent.click(wait.querySelector("[data-try-now]")!);
-    await vi.waitFor(() =>
-      expect(post).toHaveBeenCalledWith("/steps/2/try-now"),
-    );
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/steps/2/try-now"));
   });
 
   it("folds earlier attempts; each opens to its output and checks", async () => {
@@ -355,7 +353,7 @@ describe("a wait item and a retry on the step card", () => {
     const fold = first.querySelector("details")!;
     fold.open = true;
     fireEvent(fold, new Event("toggle"));
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(first.textContent).toContain("mirror osv: RUNNING (1)"),
     );
     expect(client.get).toHaveBeenCalledWith("/runs/21/attempts/501");

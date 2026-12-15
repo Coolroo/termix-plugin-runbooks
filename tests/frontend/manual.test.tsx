@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, within } from "@testing-library/react";
+import { fireEvent, waitFor, within } from "@testing-library/react";
 import {
   card,
   clickStep,
@@ -76,7 +76,7 @@ describe("steps with no command", () => {
     expect(buttons).toContain(locales.step.skip);
     expect(buttons).not.toContain("Mark read");
     fireEvent.click(card(1).querySelector('[data-manual="done"]')!);
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(client.post).toHaveBeenCalledWith("/steps/1/manual", {
         outcome: "done",
         note: "posted",
