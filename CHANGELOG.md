@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.21
+
+### Changed
+
+- **A runbook link opens the Termix app on the runbook, in the same browser tab** (termix T-047; the owner, 2026-12-10). On Termix 26.12.1 or later, `?view=runbook&id=N` opens the whole app, after a sign-in when needed, with the Runbooks tab on that runbook, and Termix drops the link from the address. There is no link page and no second browser tab. A bad id, or a runbook the person may not see, opens the list with the same message as the link page. Runbooks uses `appViews` on its tab (Termix-SSH/Termix#2172, plugin SDK 2.13.1), which stock Termix 26.12.1 has; it needs no patched Termix.
+- **The link page stays for Termix 26.12.0 and the desktop app**, which ignore `appViews`: there the link still shows the runbook's number and title and **Open in Termix**, as in 1.4.20. Runbooks still needs Termix 26.12.0 or later.
+
 ## 1.4.20
 
 ### Changed

@@ -23,7 +23,10 @@ export function activate(app: TermixApp): void {
     titleKey: "tab.title",
     singleton: true,
     hostless: true,
-    // `?view=runbook&id=<id>` links, which agents hand to people.
+    // `?view=runbook&id=<id>` links, which agents hand to people, open the
+    // app on this tab in the same browser tab (Termix 26.12.1, 1.4.21). The
+    // desktop app and older Termix show the link page instead.
+    appViews: [RUNBOOK_VIEW],
     standalone: createRunbookLink(app),
     standaloneViews: [RUNBOOK_VIEW],
   });

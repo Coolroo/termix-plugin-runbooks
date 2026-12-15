@@ -10,11 +10,12 @@ import {
   useTranslation,
   type TabProps,
   type TermixApp,
+  type ViewLinkTabData,
 } from "@termix-ssh/plugin-sdk/frontend";
 import { BackButton, Button, PanelShell } from "@termix-ssh/plugin-sdk/ui";
 import { toast } from "sonner";
 import { ListChecks } from "lucide-react";
-import { parseRunbookId } from "./deep-link";
+import { parseRunbookId, RUNBOOK_VIEW } from "./deep-link";
 import { TokensView } from "../agents/TokensView";
 import { KindColorsProvider } from "../kinds/kinds";
 import { RunbookList } from "./RunbookList";
@@ -32,6 +33,19 @@ type View =
 /** Runbook links the tab has acted on, as "<id>:<requestedAt>". */
 const openedLinks = new Set<string>();
 
+/**
+ * The id a `?view=runbook` link gave the tab (ViewLinkTabData), as the link
+ * wrote it, or undefined for none; null when the data is no runbook link.
+ */
+function readViewLink(value: unknown): { id: string | undefined } | null {
+  const link = value as Partial<ViewLinkTabData> | null | undefined;
+  if (!link || typeof link !== "object" || link.view !== RUNBOOK_VIEW) {
+    return null;
+  }
+  const id: unknown = link.params?.id;
+  return { id: typeof id === "string" ? id : undefined };
+}
+
 export function createRunbooksTab(app: TermixApp) {
   return function RunbooksTab({ isVisible, tab }: TabProps) {
     const { t } = useTranslation();
@@ -40,17 +54,29 @@ export function createRunbooksTab(app: TermixApp) {
     const [view, setView] = useState<View>({ kind: "list" });
 
     // A runbook link opens the tab with { runbookId, requestedAt } as its
-    // data; requestedAt tells a second link to the same runbook apart.
-    const linked = parseRunbookId(tab?.data?.runbookId);
-    const requestedAt = tab?.data?.requestedAt;
+    // data; requestedAt tells a second link to the same runbook apart. On
+    // Termix 26.12.1 the link opens the app itself (appViews, 1.4.21), with
+    // { viewLink: { view, params } }, once per page load.
+    const viewLink = readViewLink(tab?.data?.viewLink);
+    const fromLink = viewLink !== null;
+    const linkedId: unknown = fromLink ? viewLink.id : tab?.data?.runbookId;
+    const linked = parseRunbookId(linkedId);
+    const requestedAt = fromLink ? "link" : tab?.data?.requestedAt;
     useEffect(() => {
-      if (linked === null) return;
+      if (linked === null && !fromLink) return;
       // Once per link, so a tab that mounts again stays where the person is.
-      const request = `${linked}:${String(requestedAt)}`;
+      const request = `${String(linkedId)}:${String(requestedAt)}`;
       if (openedLinks.has(request)) return;
       openedLinks.add(request);
+      if (linked === null) {
+        // A link with a bad id or none: the list, with the reason the link
+        // page gives (1.4.20).
+        toast.error(t("link.notFound", { id: linkedId ?? "" }));
+        setView({ kind: "list" });
+        return;
+      }
       setView({ kind: "runbook", id: linked });
-    }, [linked, requestedAt]);
+    }, [linked, linkedId, fromLink, requestedAt, t]);
 
     let body: ReactNode;
     let leading: ReactNode = null;
