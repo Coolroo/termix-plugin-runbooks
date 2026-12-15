@@ -4,7 +4,7 @@
   "name": "Coolroo Plugins",
   "apiVersion": 1,
   "publicKey": "ugy5pNjobUFpYKk3hLVBBeYiKvfEwYvVxUmjD2YbA+E=",
-  "updatedAt": "2026-12-14T20:13:29.000Z",
+  "updatedAt": "2026-12-15T01:09:53.000Z",
   "plugins": [
     {
       "id": "haw",
@@ -416,6 +416,32 @@
       "docs": "https://github.com/Coolroo/termix-plugin-runbooks/tree/main/docs",
       "versions": [],
       "gated": [
+        {
+          "version": "1.4.21",
+          "api": "2",
+          "url": "https://github.com/Coolroo/termix-plugin-runbooks/releases/download/v1.4.21/runbooks-1.4.21.tmxplug",
+          "sha256": "5d64c98588525b100f7808f6ba4af8f16d7f75021d91a32d6198efa7bc40d134",
+          "signature": "mqxtcA/X2VJX/Aix2jM9gb0hn0OZmX0RJ8oo8HyVfTHT23vjaDyOBH8hNpQO8TyNywJIvLmpu3D9KSjfdyKNAA==",
+          "size": 1361992,
+          "capabilities": [
+            "db:own",
+            "network:serve",
+            "ui:surface",
+            "hosts:read",
+            "ssh:connect",
+            "credentials:use",
+            "network:outbound",
+            "network:probe",
+            "secrets:own"
+          ],
+          "engine": {
+            "api": "^2.9",
+            "termix": ">=26.12.0"
+          },
+          "releaseNotesUrl": "https://github.com/Coolroo/termix-plugin-runbooks/releases/tag/v1.4.21",
+          "notes": "### Changed\n\n- **A runbook link opens the Termix app on the runbook, in the same browser tab** (termix T-047; the owner, 2026-12-10). On Termix 26.12.1 or later, `?view=runbook&id=N` opens the whole app, after a sign-in when needed, with the Runbooks tab on that runbook, and Termix drops the link from the address. There is no link page and no second browser tab. A bad id, or a runbook the person may not see, opens the list with the same message as the link page. Runbooks uses `appViews` on its tab (Termix-SSH/Termix#2172, plugin SDK 2.13.1), which stock Termix 26.12.1 has; it needs no patched Termix.\n- **The link page stays for Termix 26.12.0 and the desktop app**, which ignore `appViews`: there the link still shows the runbook's number and title and **Open in Termix**, as in 1.4.20. Runbooks still needs Termix 26.12.0 or later.",
+          "publishedAt": "2026-12-15T01:09:53Z"
+        },
         {
           "version": "1.4.20",
           "api": "2",
