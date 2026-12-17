@@ -390,6 +390,7 @@ export function StepCard({
           lastRunEnd={lastRunEnd}
           onRead={actions.settingsRead}
           onApply={actions.settingsApply}
+          onPrompt={actions.settingsPrompt}
           onByHand={actions.settingsByHand}
           onEnd={actions.settingsEnd}
           onFailed={(target) => actions.manual(target, "failed", note)}

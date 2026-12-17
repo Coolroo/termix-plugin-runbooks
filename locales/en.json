@@ -336,6 +336,13 @@
       "confirmTitle": "Did you set these values?",
       "confirmHint": "The step ends done, with the values asked. Runbooks does not check them."
     },
+    "prompt": {
+      "asYou": "When you press Apply, Termix opens its own prompt with each value now and the new value. Apply there, and Termix saves them with your own session and permissions. Nothing is granted to the agent or to Runbooks.",
+      "reason": "Runbook \"{{runbook}}\", step {{step}}: {{title}}",
+      "cancelled": "You cancelled Termix's prompt. Nothing changed, and the step is still open.",
+      "again": "Termix did not open its prompt, because it needs a new click on this page. Press Apply again.",
+      "error": "Termix did not open its prompt: {{error}}"
+    },
     "unreported": {
       "title": "The last Apply did not say how it went",
       "hint": "{{user}} pressed Apply at {{time}}, and the page closed or lost Termix before it reported back. Read the settings again, check the values, then say how it went."

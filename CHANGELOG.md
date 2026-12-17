@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.4.23
+
+### Changed
+
+- **A settings step applies another plugin's settings again, through Termix's own prompt** (termix T-050). Since 1.4.18 Runbooks' screens run in a frame, which may write only Runbooks' own settings, so a step for another plugin (such as OpenBao Secrets' allowed app paths) said **Set these by hand**. On Termix 26.12.2 and later, which has `app.requestSettingsChange` (termix T-049, Termix-SSH/Termix#2145), the card shows the values asked and **Apply** opens Termix's prompt: the plugin, the scope, the step as the reason, and each value now and the new value, secrets only as set or not set. Termix saves them with the person's own session and checks. The step is done, or failed with Termix's words for each key; the run has no values before, since the frame may not read them, and its lines say `? -> "a,b"`.
+- **Cancel in Termix's prompt changes nothing**: the step stays open and no run is kept. Runbooks checks the step's questions (repeat, order, wait, `when`) first, with a new check-only `check: true` on `POST /steps/{id}/settings`, and opens the run only once Termix answered.
+- **Press Apply again when Termix asks for a new click.** Termix opens its prompt only within seconds of a click on the page; when a question took longer, the card says so, and the next **Apply** does not ask the same questions again.
+- **Stock Termix 26.12.0 and 26.12.1 keep Set these by hand**, as in 1.4.22: Runbooks looks for the call and still needs only Termix 26.12.0. A step for Runbooks itself applies as before, with its own confirm.
+- The agent help (MCP and docs/agent-api.md), docs/index.md and docs/security.md say how the prompt works.
+
 ## 1.4.22
 
 ### Changed

@@ -13,6 +13,7 @@ import { OutcomeButtons } from "../ui/ui";
 import type { Run, Step } from "../api-types";
 import type { VmStepState } from "../../shared/vms";
 import type { CoreRead } from "../../shared/settings";
+import type { PromptNote } from "../settings/core-settings";
 import type { OutputSource } from "../../shared/api";
 
 export interface StepActions {
@@ -64,6 +65,13 @@ export interface StepActions {
    * values with the person's session, and ends the run with core's answer.
    */
   settingsApply: (step: Step, read: CoreRead) => void;
+  /**
+   * Apply through Termix's own prompt (1.4.23), for a read with viaPrompt:
+   * checks the gates, asks core's prompt from the click, then records the
+   * run with core's answer. Resolves what the card says when no run
+   * records it (cancelled, press again, core's error), or null.
+   */
+  settingsPrompt: (step: Step, read: CoreRead) => Promise<PromptNote | null>;
   /** "I set them" on a settings step set by hand (1.4.15). */
   settingsByHand: (step: Step) => void;
   /** Done or Failed for a settings run whose Apply did not report back. */

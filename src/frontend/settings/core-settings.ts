@@ -16,8 +16,10 @@
  * a short list: GET /plugins and the plugin's OWN settings
  * (/plugins/runbooks/settings/admin|user, Termix 26.12.0
  * frame-core-rules.json). So a step that changes Runbooks itself still
- * applies; one that changes another plugin asks the person to set the
- * values by hand.
+ * applies. One that changes another plugin asks Termix's own prompt
+ * (app.requestSettingsChange, Termix 26.12.2; 1.4.23): core shows each
+ * value now and the new value and saves them as the person. On a core
+ * without that call, the person sets the values by hand.
  */
 
 import type { TermixApp } from "@termix-ssh/plugin-sdk/frontend";
@@ -48,6 +50,64 @@ export interface CoreWrite {
   error: string | null;
 }
 
+/**
+ * What app.requestSettingsChange asks (Termix 26.12.2, SDK 2.14.0). The
+ * published SDK this plugin builds with has no such call yet, so its
+ * shape is declared here and the call is looked for at run time.
+ */
+export interface SettingsChangeRequest {
+  plugin: string;
+  scope: SettingsScope;
+  values: Record<string, unknown>;
+  /** Why, in this plugin's words: core's prompt shows it. */
+  reason?: string;
+}
+
+/**
+ * Core's answer: ok once it saved every value (values: the asked keys,
+ * secrets as `{ set }`); cancelled when the person said no; errors per
+ * key, or error for the whole request, when nothing was saved. It never
+ * rejects for a refusal; it throws "Not allowed now" without a recent
+ * click in the frame.
+ */
+export interface SettingsChangeResult {
+  ok: boolean;
+  cancelled?: boolean;
+  values?: Record<string, unknown>;
+  errors?: Record<string, string>;
+  error?: string;
+}
+
+export type RequestSettingsChange = (
+  request: SettingsChangeRequest,
+) => Promise<SettingsChangeResult>;
+
+/** app.requestSettingsChange when this core has it, else null. */
+export function settingsPrompt(app: object): RequestSettingsChange | null {
+  const call = (app as { requestSettingsChange?: unknown })
+    .requestSettingsChange;
+  return typeof call === "function"
+    ? (request) =>
+        (call as RequestSettingsChange).call(
+          app,
+          request,
+        ) as Promise<SettingsChangeResult>
+    : null;
+}
+
+/** Core's words when a frame asks without a recent click in it. */
+export const NOT_ALLOWED_NOW = "Not allowed now";
+
+/**
+ * What the card says after Termix's prompt when no run records it: the
+ * person cancelled it, core wants a new click (press Apply again), or core
+ * did not open it, with its words.
+ */
+export type PromptNote =
+  | { kind: "cancelled" }
+  | { kind: "again" }
+  | { kind: "error"; message: string };
+
 export interface CoreSettings {
   read: (plugin: string, scope: SettingsScope) => Promise<CoreRead>;
   write: (
@@ -55,6 +115,11 @@ export interface CoreSettings {
     scope: SettingsScope,
     values: Record<string, JsonValue>,
   ) => Promise<CoreWrite>;
+  /**
+   * Asks Termix's prompt to change the settings (a read with viaPrompt).
+   * Call it from a click. Rejects with CoreUnreachable without the call.
+   */
+  request: (request: SettingsChangeRequest) => Promise<SettingsChangeResult>;
 }
 
 /** Core's path for a plugin's settings in one scope. */
@@ -74,7 +139,10 @@ export const page = {
   },
 };
 
-export function coreSettings(fetch: TermixApp["fetch"]): CoreSettings {
+export function coreSettings(
+  fetch: TermixApp["fetch"],
+  prompt: RequestSettingsChange | null = null,
+): CoreSettings {
   /** One request to core: its status and JSON body, or CoreUnreachable. */
   async function call(
     path: string,
@@ -112,16 +180,22 @@ export function coreSettings(fetch: TermixApp["fetch"]): CoreSettings {
     };
   }
 
+  /** Another plugin's settings, which a frame may not read or write. */
+  const elsewhere = (plugin: string) =>
+    plugin !== SELF_PLUGIN && page.inFrame();
+
   /** A frame reaches only Runbooks' own settings through the shell. */
   function reachable(plugin: string): void {
-    if (plugin !== SELF_PLUGIN && page.inFrame()) {
+    if (elsewhere(plugin)) {
       throw new CoreUnreachable("another plugin's settings, from a frame");
     }
   }
 
   return {
     async read(plugin, scope) {
-      reachable(plugin);
+      // Termix's prompt reads the values; the page reads only the fields.
+      const viaPrompt = Boolean(prompt) && elsewhere(plugin);
+      if (!viaPrompt) reachable(plugin);
       const list = await call("plugins");
       if (list.status !== 200 || !Array.isArray(list.body)) {
         throw new CoreUnreachable(`core's plugin list (${list.status})`);
@@ -134,6 +208,18 @@ export function coreSettings(fetch: TermixApp["fetch"]): CoreSettings {
         settings?: Partial<Record<SettingsScope, CoreSettingsField[]>>;
       } | null;
       const fields = contributes?.settings?.[scope];
+      if (viaPrompt) {
+        return {
+          plugin: {
+            id: plugin,
+            name: typeof found.name === "string" ? found.name : plugin,
+          },
+          fields: Array.isArray(fields) ? fields : [],
+          values: null,
+          status: 0,
+          viaPrompt: true,
+        };
+      }
       const read = await call(settingsPath(plugin, scope));
       const values = (read.body as { values?: unknown }).values;
       return {
@@ -181,6 +267,11 @@ export function coreSettings(fetch: TermixApp["fetch"]): CoreSettings {
         errors,
         error: typeof body.error === "string" ? body.error : null,
       };
+    },
+
+    async request(request) {
+      if (!prompt) throw new CoreUnreachable("no settings prompt in this core");
+      return prompt(request);
     },
   };
 }

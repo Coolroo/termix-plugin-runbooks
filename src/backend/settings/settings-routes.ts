@@ -27,7 +27,7 @@ import {
 import { notNeededIds } from "../conditions/conditions.js";
 import { createRunner } from "../running/runner.js";
 import { stepLabel } from "../../shared/steps.js";
-import type { RepeatConflict } from "../../shared/api.js";
+import type { RepeatConflict, SettingsChecked } from "../../shared/api.js";
 import {
   maskKeys,
   reportedValuesProblem,
@@ -149,9 +149,14 @@ export function registerSettingsRoutes(router: Router, kit: PersonKit): void {
    *     summary: Open a settings step's run, before the browser writes it
    *     description: >
    *       1.4.15. Body { revision, settingsHash, before?, hiddenKeys?,
-   *       manual?, confirmRepeat?, outOfOrder?, waitAnyway?,
+   *       manual?, check?, confirmRepeat?, outOfOrder?, waitAnyway?,
    *       conditionAnyway? }. hiddenKeys names the step's keys of secret
    *       or custom fields: their values are never kept.
+   *       With check true (1.4.23) every gate is checked and the answer is
+   *       { ok: true } with no run: the page asks Termix's own prompt
+   *       (app.requestSettingsChange) only after the gates, and opens the
+   *       run with the same flags once core answered. A cancel in core's
+   *       prompt then leaves no run.
    *       settingsHash is the step's as the person saw it: the plugin, the
    *       scope and the filled values (409 stale when they changed).
    *       before holds the requested keys' values the page read from core.
@@ -162,7 +167,7 @@ export function registerSettingsRoutes(router: Router, kit: PersonKit): void {
    *       once. Runbooks never writes the settings. A person only.
    *     tags: [Runbooks]
    *     responses:
-   *       200: { description: "{ run }" }
+   *       200: { description: "{ run }, or { ok: true } for a check" }
    *       400: { description: Not a settings step, or a value it may not use }
    *       409: { description: Stale, missing values, not needed, out of order, wait, repeat or running }
    */
@@ -230,6 +235,10 @@ export function registerSettingsRoutes(router: Router, kit: PersonKit): void {
               } satisfies RepeatConflict,
             );
           }
+        }
+        // Only the gates: the run opens once core's prompt answered.
+        if (input.check === true && !manual) {
+          return { ok: true } satisfies SettingsChecked;
         }
         await auditSkippedWait(req, step, wait.skippedSeconds);
         await auditNotNeeded(req, step, condition.overridden);
