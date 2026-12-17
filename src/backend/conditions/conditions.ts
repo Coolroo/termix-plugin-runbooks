@@ -226,6 +226,11 @@ export interface EvalContext {
   cache: RuleCache;
   /** Set when the rule reads output or values hidden from agents. */
   readsHidden: boolean;
+  /**
+   * 1.4.24: for a recovery step, the label of the step that fixed a failure
+   * its rule reads ("6b"); set by the status leaf.
+   */
+  fixedBy?: string;
 }
 
 /** What one rule says now, and why, in words that never quote output. */
@@ -299,6 +304,33 @@ function target(stepId: number, ctx: EvalContext): StepRow | null {
     step = replacement;
   }
   return step;
+}
+
+/**
+ * The sub-step that fixed a failed step, for a recovery step's rule
+ * (1.4.24): of the step's sub-steps before the reader (each as its latest
+ * replacement), the last one that ended, when it is done. A sub-step that
+ * failed after it, or none that ended, fixes nothing. A failed step's
+ * replacement needs no rule here: `target` reads it in its place.
+ */
+function fixedBy(step: StepRow, ctx: EvalContext): StepRow | null {
+  const ended = ctx.steps
+    .filter(
+      (other) =>
+        other.amendsStepId === step.id &&
+        other.amendKind === "substep" &&
+        isBefore(other, ctx.reader),
+    )
+    .map((other) => target(other.id, ctx))
+    .filter(
+      (other): other is StepRow =>
+        other !== null &&
+        isBefore(other, ctx.reader) &&
+        (other.status === "done" || other.status === "failed"),
+    )
+    .sort(compareSteps);
+  const last = ended[ended.length - 1];
+  return last?.status === "done" ? last : null;
 }
 
 /** Pending, never run, and its rule does not hold. */
@@ -460,6 +492,17 @@ const statusLeaf: LeafKind = {
         : { state: "not-met", why: `${name} did not run` };
     }
     const actual = notNeeded(step, ctx) ? "not-needed" : step.status;
+    // 1.4.24: a recovery step reads a failure that a later sub-step fixed
+    // as fixed: the way back is not needed once the fix passed.
+    const fixer =
+      actual === "failed" && ctx.reader.recovery ? fixedBy(step, ctx) : null;
+    if (fixer) {
+      ctx.fixedBy = stepLabel(fixer);
+      return {
+        state: want === "done" ? "met" : "not-met",
+        why: `${name} failed, but step ${stepLabel(fixer)} fixed it`,
+      };
+    }
     return {
       state: actual === want ? "met" : "not-met",
       why: `${name} ${STATUS_WORDS[actual]}`,
@@ -1016,6 +1059,10 @@ export function evaluateConditions(
         outcome.state === "not-met" && reader.status === "pending" && !ran,
       ...(ctx.readsHidden ? { readsHidden: true } : {}),
       ...(outcome.state === "waiting" && outcome.cut ? { cutOff: true } : {}),
+      // 1.4.24: the fix that made a recovery step not needed.
+      ...(outcome.state === "not-met" && ctx.fixedBy
+        ? { fixedBy: ctx.fixedBy }
+        : {}),
     });
   }
 }

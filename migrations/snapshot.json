@@ -214,6 +214,9 @@
         "settings": {
           "type": "text"
         },
+        "recovery": {
+          "type": "text"
+        },
         "revision": {
           "type": "integer",
           "notNull": true

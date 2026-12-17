@@ -153,6 +153,10 @@ The value goes to the runbook's own secrets (7 days, deleted when the runbook en
 
 Without the OpenBao Secrets plugin, or while it is not connected, the step says **Do it by hand**: for Make a secret, what to make in a password manager (such as 32 letters and digits), then where to save it in OpenBao or Vault (the KV engine, the path and the field, each with Copy). Mark the step **Done** when you have. A later step that reads the secret says where to get it.
 
+### Recovery steps
+
+A recovery step is a way back: it undoes a change when something went wrong. It has a box with a black and red striped outline and a **Recovery** heading, and it is never the next step: Next, the bar and the progress pass over it. It stays folded. While it waits on an earlier step, it says when it shows ("only if step 6 failed"); when it is not needed, it says why (also "step 6 failed, but step 6a fixed it"). When it can be used, press **Show**, read when to use it, and press **Arm…**: a question shows the reason. Only then does it show its buttons, and Run still asks as usual. **Disarm** hides them again. Runbooks refuses a start of a recovery step that was not armed.
+
 ### Amended steps
 
 An agent can fix a step, or add a step after it, in place. A fixed version of step 3 is **3a**, right after it, and step 3 folds to **Replaced by 3a**: open it to see its runs. A replaced step counts as ended and does not run again. An extra step after step 3 is also 3a (then 3b). Later steps keep their numbers. Each amended step says **Amended by <agent>: <reason>**, and a fixed version shows the old command struck through above the new one. Run it as any step: the same confirm, repeat guard and host check apply. The runbook list says **amended** while an amendment has not run.

@@ -43,6 +43,7 @@ Read the [docs](docs/index.md) to set it up and use it.
 - Amendments: an agent fixes a step (3a replaces 3) or adds one after it, in place, with its reason, and later steps keep their numbers
 - Step kinds: each step shows who does it and how (Run here, the lead's step, outside Termix, in an app, Finish) with its own color, icon and label, and the current step stands out
 - Step colors an admin sets for everyone, and each person for themselves
+- Recovery steps: a way back in a striped box that is never the next step, runs only after the person arms it, and reads as not needed once a sub-step fixed the failure
 - A bar under the runbook that names the next step and goes to it (or press N), and a rail of the steps near you on the right edge, even in a runbook of 80 steps
 - Settings steps: values an agent asks for in a plugin's settings, shown beside the values now; Apply writes them from your browser, with your own Termix role, or through Termix's own prompt for another plugin (Termix 26.12.2)
 

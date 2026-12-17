@@ -36,6 +36,7 @@ import { waitState } from "../running/wait.js";
 import { showAsk, showGenerate } from "../../shared/secret-steps.js";
 import { fillChecks } from "../../shared/checks.js";
 import { isAgentStep, isOutsideStep, stepLabel } from "../../shared/steps.js";
+import { standsAside } from "../../shared/recovery.js";
 import type {
   AmendmentView,
   EffectiveValue,
@@ -210,20 +211,32 @@ export async function loadNotNeeded(
   return bundle ? notNeededIds(bundle.conditions) : new Set();
 }
 
-/** The first pending step that is needed: the next one. */
+/**
+ * The first pending step that is needed: the next one. A recovery step is
+ * never next (1.4.24).
+ */
 export function nextStep(
   steps: StepRow[],
   notNeeded: ReadonlySet<number>,
 ): StepRow | undefined {
   return steps.find(
-    (step) => step.status === "pending" && !notNeeded.has(step.id),
+    (step) =>
+      step.status === "pending" &&
+      !notNeeded.has(step.id) &&
+      !standsAside(step),
   );
 }
 
+/**
+ * The steps done, failed and not needed, of the steps the progress counts:
+ * a recovery step that has not run is left out (1.4.24), so a runbook
+ * whose way back was never needed still ends at 100 %.
+ */
 export function progress(
-  steps: StepRow[],
+  all: StepRow[],
   notNeeded: ReadonlySet<number> = new Set(),
 ): Progress {
+  const steps = all.filter((step) => !standsAside(step));
   // A replaced step ended: its replacement does its work.
   const finished = steps.filter(
     (step) =>

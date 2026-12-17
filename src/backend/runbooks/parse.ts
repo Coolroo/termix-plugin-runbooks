@@ -34,6 +34,7 @@ import { DEFAULT_TIMEOUT_MS } from "../../shared/limits.js";
 import { parseDecision, type DecisionSpec } from "../../shared/decisions.js";
 import { parseVm, type VmSpec } from "../../shared/vms.js";
 import { parseSettings, type SettingsSpec } from "../../shared/settings.js";
+import { parseRecovery, type RecoverySpec } from "../../shared/recovery.js";
 import { InputError } from "../core/errors.js";
 import { strictObject } from "../core/parse.js";
 import { secretCapturesProblem } from "../secrets/secret-view.js";
@@ -195,6 +196,7 @@ const STEP_FIELDS = [
   "sequence",
   "workdir",
   "settings",
+  "recovery",
 ];
 
 /**
@@ -401,6 +403,17 @@ export function parseStepInput(
       }
     }
   }
+  if (has("recovery")) {
+    if (raw.recovery === null || raw.recovery === undefined) {
+      out.recovery = null;
+    } else {
+      try {
+        out.recovery = parseRecovery(raw.recovery);
+      } catch (error) {
+        throw new InputError((error as Error).message);
+      }
+    }
+  }
   if (has("interactive")) {
     const interactive = raw.interactive ?? false;
     if (typeof interactive !== "boolean") {
@@ -471,6 +484,7 @@ export function completeStep(parsed: Partial<AuthorStep>): AuthorStep {
     sequence: parsed.sequence ?? null,
     workdir: parsed.workdir ?? null,
     settings: parsed.settings ?? null,
+    recovery: parsed.recovery ?? null,
   };
   checkStepShape(step);
   return step;
@@ -505,7 +519,14 @@ export function checkStepShape(step: {
   sequence?: SequenceItem[] | null;
   workdir?: string | null;
   settings?: SettingsSpec | null;
+  recovery?: RecoverySpec | null;
 }): void {
+  // 1.4.24: a way back is armed and run by a person, never by an agent.
+  if (step.recovery && step.owner === "agent") {
+    throw new InputError(
+      "a recovery step is for a person: they arm it before it runs; leave out owner",
+    );
+  }
   if (step.settings) {
     checkSettingsShape(step);
     return;

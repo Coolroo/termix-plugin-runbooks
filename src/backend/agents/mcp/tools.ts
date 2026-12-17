@@ -32,6 +32,7 @@ import {
   SETTINGS_KEY,
   SETTINGS_SCOPES,
 } from "../../../shared/settings.js";
+import { MAX_RECOVERY_REASON } from "../../../shared/recovery.js";
 
 const VALUE_SYNTAX =
   'Commands and checks may use {{name}} placeholders. Each is replaced, as plain text and without shell quoting, by the runbook\'s value of that name: the author\'s values first, then values captured from earlier steps\' output (a later capture wins). In a check, contains and notContains text and a value check\'s equals get the value as it is, and a pattern (matches, notMatches, a value check\'s matches) gets it as literal text, escaped, so {"type":"contains","text":"image:{{ver}}@sha256:"} works. The person sees the resolved command before running it; a step whose placeholders, in its command or its checks, have no value cannot run. ' +
@@ -59,6 +60,9 @@ const WHEN_HELP =
   '{"step":1,"output":{"type":"contains","text":"HTTPS certificates: OFF"}} (any check type, on that step\'s latest finished run, secrets hidden; {{name}} values work), ' +
   '{"value":"mode","equals":"fast"} or "matches" (a runbook value), {"step":5,"chose":"rollback"} (an option the person chose in a decision step). Combine with {"all":[...]}, {"any":[...]} and {"not":rule}, at most 4 levels and 20 rules. ' +
   "Runbooks works the state out each time the runbook is read: waiting (a step it names has not ended), met, or not-met. A pending step whose rule is not met reads as not needed and counts as ended for the order, the next step, the progress and agent-turn. A rule that names a step an amendment replaced reads the replacement. get_runbook shows when and condition { state, rule, reason, notNeeded } on each step. A step a rule names cannot be removed or moved after the step with the rule. A rule cannot read a step whose output is hidden from agents, or a value such a step captures (also as {{name}}): test its status instead. An output rule cannot read stream stderr of an interactive step.";
+
+const RECOVERY_HELP =
+  'A recovery step (1.4.24): a way back, such as undoing a change after a failed step. Give every way-back, roll-back or emergency step recovery {"reason":"..."}, on any kind of person step (a command, outside Termix, a VM action, a step with no command), never on an agent step. It is never the next step: Next, the bar, the progress, the order and the next step\'s wait timer pass over it while it has not run, so the person never runs it by following the list. It shows folded in a striped red box; the person opens it, presses Arm, answers a question that shows the reason, and only then gets its buttons. Give it a when rule on the step it undoes, such as {"step":6,"status":"failed"}: it shows only while the rule holds. When that step failed and a later sub-step of it (an amend of kind substep, such as 6a) passed, a recovery step reads the failure as fixed: its rule no longer holds, it reads as not needed and its condition has fixedBy "6a". A replacement (kind replace) is read in the failed step\'s place, as any rule reads it. Once it ran, it counts as any step.';
 
 const WAIT_HELP =
   "A step may ask the person to wait after the step before it ended (its run finished, or it was marked done or skipped): waitAfterPreviousSeconds (1 to 86400) and an optional short waitReason. For example, restart a service in one step, then give the health-check step waitAfterPreviousSeconds 120 and waitReason 'let the service restart'. The person sees a countdown, and starting early takes an extra confirm. get_runbook shows waitUntil on a step while its timer runs.";
@@ -663,6 +667,21 @@ const STEP_SCHEMA = {
         },
       },
     },
+    recovery: {
+      type: ["object", "null"],
+      additionalProperties: false,
+      required: ["reason"],
+      description: RECOVERY_HELP,
+      properties: {
+        reason: {
+          type: "string",
+          minLength: 1,
+          maxLength: MAX_RECOVERY_REASON,
+          description:
+            "When and why to use this way back, in one line, such as: Only if step 6 still fails: this turns Sysbox off and restarts Docker. The question that arms the step shows it.",
+        },
+      },
+    },
     settings: {
       type: ["object", "null"],
       additionalProperties: false,
@@ -850,7 +869,7 @@ export const TOOLS = [
   },
   {
     name: "create_runbook",
-    description: `Propose a new runbook. Steps are proposals: you never run them. The owner reads each step in Termix, sees the host and the exact resolved command, and runs it or skips it; the output is stored on the step. ${VALUE_SYNTAX} Prefer checks over only describing the expected output in expect. ${SEQUENCE_HELP} ${WAIT_EVENTS_HELP} ${NO_SLEEP_HELP} ${WAIT_HELP} ${STDIN_HELP} ${SECRETS_HELP} ${SECRET_STEPS_HELP} ${AGENT_STEP_HELP} ${FINISH_HELP} Set owner so the person knows who to talk to. Returns the runbook as get_runbook does. ${OPEN_LINK} Give the person that link when you are done.`,
+    description: `Propose a new runbook. Steps are proposals: you never run them. The owner reads each step in Termix, sees the host and the exact resolved command, and runs it or skips it; the output is stored on the step. ${VALUE_SYNTAX} Prefer checks over only describing the expected output in expect. ${SEQUENCE_HELP} ${WAIT_EVENTS_HELP} ${NO_SLEEP_HELP} ${WAIT_HELP} ${STDIN_HELP} ${SECRETS_HELP} ${SECRET_STEPS_HELP} ${AGENT_STEP_HELP} ${FINISH_HELP} ${RECOVERY_HELP} Set owner so the person knows who to talk to. Returns the runbook as get_runbook does. ${OPEN_LINK} Give the person that link when you are done.`,
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -894,7 +913,7 @@ export const TOOLS = [
   },
   {
     name: "add_steps",
-    description: `Add steps to an open runbook, at the end or at a 1-based position. Steps cannot go before a step that already ran. ${VALUE_SYNTAX} ${SEQUENCE_HELP} ${WAIT_EVENTS_HELP} ${NO_SLEEP_HELP} ${CHECKS_HELP} ${WAIT_HELP} ${STDIN_HELP} ${SECRETS_HELP}`,
+    description: `Add steps to an open runbook, at the end or at a 1-based position. Steps cannot go before a step that already ran. ${VALUE_SYNTAX} ${SEQUENCE_HELP} ${WAIT_EVENTS_HELP} ${NO_SLEEP_HELP} ${CHECKS_HELP} ${WAIT_HELP} ${STDIN_HELP} ${SECRETS_HELP} ${RECOVERY_HELP}`,
     inputSchema: {
       type: "object",
       additionalProperties: false,

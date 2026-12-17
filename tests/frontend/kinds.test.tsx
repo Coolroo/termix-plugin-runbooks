@@ -81,6 +81,7 @@ describe("kinds of step", () => {
 
   it("take the highest priority that matches, else the fallback", () => {
     expect(stepKinds().map((kind) => kind.id)).toEqual([
+      "recovery",
       "lead",
       "settings",
       "vm",

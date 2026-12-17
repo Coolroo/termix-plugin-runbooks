@@ -628,6 +628,7 @@ export function createAuthoring(
       sequence: patch.sequence !== undefined ? patch.sequence : step.sequence,
       workdir: patch.workdir !== undefined ? patch.workdir : step.workdir,
       settings: patch.settings !== undefined ? patch.settings : step.settings,
+      recovery: patch.recovery !== undefined ? patch.recovery : step.recovery,
     });
     await checkHosts(caller, [patch]);
     checkPlatforms(caller, [

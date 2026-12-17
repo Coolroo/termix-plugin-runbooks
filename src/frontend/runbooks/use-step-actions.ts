@@ -38,6 +38,7 @@ import type {
   VmPressed,
 } from "../api-types";
 import { vmButtonKey } from "../vms/VmStepBody";
+import { armDetails } from "../steps/RecoveryFrame";
 import { consoleOpener, vmDetails } from "../vms/vm-prompts";
 import {
   coreSettings,
@@ -98,14 +99,16 @@ export function useStepActions(
 
   /**
    * The steps Done on a Finish step or the built-in Finish card asks about
-   * (1.4.16): pending and needed, but `except`.
+   * (1.4.16): pending and needed, but `except`. A recovery step is not
+   * one (1.4.24): it stands aside until someone needs it.
    */
   const openSteps = (except: number | null) =>
     (runbook?.steps ?? []).filter(
       (each) =>
         each.id !== except &&
         each.status === "pending" &&
-        !each.condition?.notNeeded,
+        !each.condition?.notNeeded &&
+        !each.recovery,
     );
 
   /**
@@ -406,6 +409,21 @@ export function useStepActions(
       }),
 
     send,
+
+    // 1.4.24: Arm asks with the step's reason; only then its buttons show,
+    // and a start sends confirmRecovery (use-runbook's sendAsking).
+    armRecovery: (step) =>
+      void (async () => {
+        const ok = await confirm({
+          title: t("recovery.armTitle", { label: stepLabel(step) }),
+          description: armDetails(t, step),
+          confirmLabel: t("recovery.armConfirm"),
+          destructive: true,
+        });
+        if (ok) kit.setArmedStep(step.id, true);
+      })(),
+
+    disarmRecovery: (step) => kit.setArmedStep(step.id, false),
 
     skip: (step, reason) => postRunbook(`/steps/${step.id}/skip`, { reason }),
 

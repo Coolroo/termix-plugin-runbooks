@@ -52,4 +52,10 @@ export interface StepCondition {
    * later read works it out. Agents do not get it.
    */
   cutOff?: boolean;
+  /**
+   * 1.4.24: a recovery step's rule read a failure that a later sub-step
+   * fixed; this is that sub-step's label ("6b"). Set only while the rule
+   * does not hold.
+   */
+  fixedBy?: string;
 }

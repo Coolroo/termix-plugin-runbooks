@@ -3,6 +3,7 @@
 import type { RunRow, StepRow } from "../runbooks/store/types.js";
 import { compareSteps, isBefore, stepBrief } from "../../shared/steps.js";
 import type { StepWait } from "../../shared/api.js";
+import { standsAside } from "../../shared/recovery.js";
 
 /**
  * The wait a step asks for after the step before it (in the runbook's
@@ -10,7 +11,8 @@ import type { StepWait } from "../../shared/api.js";
  * finished, or it was marked done or skipped. A pending previous step has
  * not ended. A replaced step is not the step before: its replacement stands
  * in its place. Nor is a step its rule says is not needed (1.4.6), in
- * `notNeeded`: it never ran. Null for a step with no wait, or with no step
+ * `notNeeded`: it never ran. Nor is a recovery step that has not run
+ * (1.4.24): it stands aside. Null for a step with no wait, or with no step
  * before it.
  */
 export function waitState(
@@ -26,7 +28,8 @@ export function waitState(
       (other) =>
         isBefore(other, step) &&
         other.status !== "replaced" &&
-        !notNeeded.has(other.id),
+        !notNeeded.has(other.id) &&
+        !standsAside(other),
     )
     .sort((a, b) => compareSteps(b, a))[0];
   if (!previous) return null;

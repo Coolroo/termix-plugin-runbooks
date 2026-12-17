@@ -132,6 +132,8 @@ export function agentView(bundle: RunbookBundle, hostName: HostNames) {
         vm: step.vm,
         // 1.4.15: a settings step's plugin, scope and values, as written.
         settings: step.settings,
+        // 1.4.24: a recovery step's reason: never next, armed by a person.
+        recovery: step.recovery,
         waitUntil: agentWaitUntil(
           waitState(step, steps, runsByStep, notNeeded),
         ),
@@ -159,6 +161,8 @@ function agentCondition(
     rule: condition.rule,
     reason: condition.reason,
     notNeeded: condition.notNeeded,
+    // 1.4.24: the sub-step that fixed the failure a recovery step reads.
+    ...(condition.fixedBy ? { fixedBy: condition.fixedBy } : {}),
   };
 }
 

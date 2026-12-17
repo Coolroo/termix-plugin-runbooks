@@ -24,8 +24,14 @@ const LIVE_POLL_MS = 1000;
 /** Flags that send a refused request again, past a question. */
 export type Flags = Record<string, boolean>;
 
-/** The 409 answers the person is asked about; a stale step is not. */
-export type AskedConflict = Exclude<ConflictBody, { code: "stale" }>;
+/**
+ * The 409 answers the person is asked about; a stale step is not, and nor
+ * is a recovery step (1.4.24): its card arms it before any start.
+ */
+export type AskedConflict = Exclude<
+  ConflictBody,
+  { code: "stale" } | { code: "recovery" }
+>;
 
 /** The flag that sends a request again past each question. */
 const PAST_FLAG: Record<AskedConflict["code"], string> = {
@@ -55,6 +61,22 @@ export function useRunbook(
   onMissingRef.current = onMissing;
   /** Runs this person started here, to say how they ended. */
   const watched = useRef(new Set<number>());
+  /**
+   * 1.4.24: the recovery steps this person armed on this page, by id. Only
+   * a start from an armed step sends confirmRecovery; a reload disarms.
+   */
+  const [armed, setArmed] = useState<ReadonlySet<number>>(() => new Set());
+  const armedRef = useRef(armed);
+  armedRef.current = armed;
+  const setArmedStep = useCallback((stepId: number, on: boolean) => {
+    setArmed((before) => {
+      if (before.has(stepId) === on) return before;
+      const after = new Set(before);
+      if (on) after.add(stepId);
+      else after.delete(stepId);
+      return after;
+    });
+  }, []);
 
   const load = useCallback(async () => {
     try {
@@ -178,6 +200,14 @@ export function useRunbook(
         await load();
         return null;
       }
+      // 1.4.24: a recovery step goes on only from a card the person armed.
+      if (conflict?.code === "recovery") {
+        if (!flags.confirmRecovery && armedRef.current.has(conflict.step.id)) {
+          return sendAsking(request, ask, { ...flags, confirmRecovery: true });
+        }
+        toast.error(t("recovery.armFirst"));
+        return null;
+      }
       const question = conflict ? ask.question(conflict) : null;
       if (conflict && question) {
         return (await question)
@@ -205,5 +235,7 @@ export function useRunbook(
     postRunbook,
     postThenLoad,
     sendAsking,
+    armed,
+    setArmedStep,
   };
 }

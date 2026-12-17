@@ -147,6 +147,9 @@ export const steps = defineTable(
     // writes these values to a plugin's settings from the person's own
     // browser, with their session. Null: not such a step.
     settings: text(),
+    // JSON { reason }: a recovery step (1.4.24), a way back that is never
+    // the next step and runs only after the person arms it. Null: not one.
+    recovery: text(),
     revision: integer().notNull(),
     createdAt: timestamp().notNull(),
     updatedAt: timestamp().notNull(),
