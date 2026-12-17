@@ -12,6 +12,7 @@ import type { StoredRule } from "../../conditions/conditions.js";
 import type { DecisionSpec } from "../../../shared/decisions.js";
 import type { VmSpec } from "../../../shared/vms.js";
 import type { SettingsResult, SettingsSpec } from "../../../shared/settings.js";
+import type { RecoverySpec } from "../../../shared/recovery.js";
 import type { SequenceItem } from "../../../shared/sequence.js";
 import {
   OUTPUT_SOURCES,
@@ -121,6 +122,7 @@ export function toStep(row: Record<string, unknown>): StepRow {
     sequence: parseJson<SequenceItem[] | null>(row.sequence, null),
     workdir: (row.workdir as string | null | undefined) || null,
     settings: parseJson<SettingsSpec | null>(row.settings, null),
+    recovery: parseJson<RecoverySpec | null>(row.recovery, null),
     suffix: (row.suffix as string | null | undefined) || null,
     amendsStepId: optNumber(row.amendsStepId),
     amendKind:
@@ -270,6 +272,7 @@ const JSON_COLUMNS = new Set([
   "decision",
   "vm",
   "settings",
+  "recovery",
   "sequence",
   "generate",
   "ask",

@@ -359,6 +359,26 @@
     "badge": "Not needed",
     "collapse": "Hide"
   },
+  "recovery": {
+    "heading": "Recovery",
+    "headingArmed": "Recovery · armed",
+    "hidden": "Not shown yet: only if {{rule}}",
+    "notNeeded": "Not needed: {{reason}}",
+    "readyBecause": "Can be used now: {{reason}}. It is not the next step.",
+    "readyAlways": "A way back you can use if you need it. It is not the next step.",
+    "reason": "When to use it: {{reason}}",
+    "because": "Its rule holds: {{reason}}.",
+    "open": "Show",
+    "fold": "Fold",
+    "notNext": "This is a way back, not the next step. Next and the bar pass over it.",
+    "arm": "Arm…",
+    "armTitle": "Arm recovery step {{label}}?",
+    "armHint": "Arm it only if you need this way back now. Its buttons show after you arm it, and nothing runs until you press one of them.",
+    "armConfirm": "Arm it",
+    "armedLine": "Armed. The buttons below run this way back.",
+    "disarm": "Disarm",
+    "armFirst": "This is a recovery step: open it and press Arm first."
+  },
   "order": {
     "title": "Earlier steps are still pending",
     "hint": "Not done yet: {{steps}}. Run this step anyway?",
@@ -584,7 +604,8 @@
       "askSecret": "Ask for a secret",
       "decision": "Decision",
       "vm": "VM action",
-      "settings": "Change settings"
+      "settings": "Change settings",
+      "recovery": "Recovery"
     },
     "mark": {
       "secret": "Secret",
@@ -595,7 +616,8 @@
     "askSecret": "Ask for a secret",
     "decision": "Decide",
     "vm": "VM {{name}} on {{host}}",
-    "settings": "Settings of {{plugin}}"
+    "settings": "Settings of {{plugin}}",
+    "recovery": "Recovery: only if needed"
   },
   "secretStep": {
     "makeWhat": "Make secret {{name}}: {{what}}",

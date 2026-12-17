@@ -326,6 +326,7 @@ export async function createStore(db: PluginDatabase) {
       sequence: step.sequence ? JSON.stringify(step.sequence) : null,
       workdir: step.workdir ?? null,
       settings: step.settings ? JSON.stringify(step.settings) : null,
+      recovery: step.recovery ? JSON.stringify(step.recovery) : null,
       endedAt: null,
       revision: 1,
       createdAt: at,

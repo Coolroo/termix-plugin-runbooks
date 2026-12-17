@@ -52,6 +52,13 @@ export interface StepActions {
    * opens in Remote Desktop. `state` is what the card read of the VM.
    */
   vm: (step: Step, state: VmStepState | null) => void;
+  /**
+   * 1.4.24: Arm on a recovery step: asks with its reason, then its buttons
+   * show and a start sends confirmRecovery.
+   */
+  armRecovery: (step: Step) => void;
+  /** 1.4.24: puts an armed recovery step back to safe. */
+  disarmRecovery: (step: Step) => void;
   /** Done or Failed after a VM step's console (1.4.7). */
   vmEnd: (step: Step, outcome: "done" | "failed") => void;
   /**

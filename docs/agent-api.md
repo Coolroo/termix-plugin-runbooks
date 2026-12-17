@@ -694,6 +694,7 @@ A step that is needed only after some results ("only if step 8 or 9 failed", "sk
   "title": "Way back",
   "hostId": 3,
   "command": "app rollback",
+  "recovery": { "reason": "Only if the release broke the app" },
   "when": {
     "any": [
       { "step": 8, "status": "failed" },
@@ -757,6 +758,29 @@ Runbooks works out each rule's state every time the runbook is read, and never s
 - The person can still start a step that is not needed: Run, Send to terminal, Make it or Save, and Done or Failed are refused with 409 `not-needed` (with `rule` and `reason`) until they confirm "Run anyway?" (`conditionAnyway: true`). That start is audited, once every other question passed. `complete_step` on an agent step that is not needed is refused with 409 `not-needed`.
 - A step that already ran is history: its rule no longer makes it not needed.
 - Patterns cost time. Runbooks keeps what a pattern said of a finished run (and of a value), so each is tested once, and the patterns of one read share a limit of 500 ms (each still stops at its own 250 ms, and does not match then). A rule whose pattern the shared limit stopped is `waiting`, with the reason "not worked out yet", until a later read gets to it. Keep patterns simple.
+
+### Recovery steps
+
+A way back (undo a change, roll back, an emergency stop) is a **recovery step** (1.4.24): give it `recovery` with a one-line `reason` that says when and why to use it. Any kind of person step can be one: a command, a step outside Termix, a VM action, or a step with no command. An agent step cannot (400).
+
+```json
+{
+  "title": "The way back: turn Sysbox off",
+  "hostId": 3,
+  "command": "sudo /usr/local/sbin/sysbox-off",
+  "recovery": {
+    "reason": "Only if step 6 still fails: this pauses the build machine and restarts Docker"
+  },
+  "when": { "step": 6, "status": "failed" }
+}
+```
+
+- **It is never the next step.** While it has not run, `nextStepId`, the bar, Next (N), the list's next kind, `agent-turn` and the order pass over it: no later step waits for it (no 409 `order`), `waitAfterPreviousSeconds` counts from the step before it, and `progress` leaves it out, so a runbook whose way back was never needed ends at 100 %. Done on a Finish step does not ask about it.
+- **The person arms it first.** The page shows it folded in a box with a black and red striped outline, under its own **Recovery** heading. While it may be used, the person opens it (**Show**), presses **Arm…**, and answers a question that shows the reason and the rule. Only then do its buttons (Run, Send to terminal, Done, Apply, the VM button) show, and each still asks as usual. Every start of a recovery step that the person did not arm is refused with 409 `recovery` (`{ code, step, reason }`), before any other question; the page sends `confirmRecovery: true` from an armed card. Skip needs no arming. A reload disarms it, and so does its end.
+- **Give it a `when` rule on the step it undoes.** While the rule waits (that step has not ended), the box is one line, "Not shown yet: only if step 6 failed", and does not open. While the rule holds, it can be used. While it does not hold, the line says "Not needed" with the reason.
+- **A failure that a later sub-step fixed is read as fixed.** When step 6 failed and the agent amended it with `kind: "substep"` (6a, 6b), a recovery step's status rule on step 6 reads the last of those sub-steps that ended: when it is done, the failure is fixed, the rule `{ "step": 6, "status": "failed" }` no longer holds, and the step reads as not needed with `condition.fixedBy: "6b"` and the reason "step 6 failed, but step 6b fixed it". A sub-step that failed after it undoes that. A replacement (`kind: "replace"`) needs nothing new: every rule reads it in place of the failed step. Only recovery steps read sub-steps this way; a plain step's rule reads step 6 as it ended.
+- Once it ran, done or failed, it is a step like any other: it counts in `progress`, and Reopen needs a new Arm.
+- `recovery: null` in `update_step` makes it a plain step again.
 
 ### Decision steps
 
@@ -1163,4 +1187,5 @@ Good habits for the prompt:
 - Ask it to pass secrets and earlier output with `stdin` and `secretCaptures`, never by putting them in a command, so you do not copy them from step to step.
 - Ask it to use Make a secret (`generate`) for a new password and Ask for a secret (`ask`) for a token another site shows, instead of steps that say "make a password" or "paste the token into OpenBao".
 - Ask it not to write a Finish step: Runbooks ends every runbook with a Finish card (1.4.17), and Done on it closes the runbook, so the person does not also press **Mark done**. Only when it wants its own text there (for example "Finish: the agent closes T-12") does it end with its own step titled "Finish ...", with no command, which replaces the card. An agent step is never a Finish step.
+- Ask it to make every way back a recovery step (`recovery` with a `reason`, and a `when` rule on the step it undoes), never a plain step that the list offers as next. A runbook of 2026-12-17 had a way back after a failed step: a sub-step fixed the failure, but the way back was still the next step in the list, and the owner ran it.
 - Ask it to set `owner` with its task, and to make its own work agent steps (`"owner": "agent"`) instead of steps that say "tell the agent". With notifications on, the agent hears when it is its turn; without them it can poll `list_events`.

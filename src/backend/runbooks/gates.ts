@@ -10,9 +10,11 @@ import type { StepRow } from "./store/types.js";
 import type {
   NotNeededConflict,
   OrderConflict,
+  RecoveryConflict,
   StepWait,
   WaitConflict,
 } from "../../shared/api.js";
+import { standsAside } from "../../shared/recovery.js";
 import {
   isAgentStep,
   isBefore,
@@ -107,7 +109,8 @@ export function requireValues(missing: string[]): void {
 /**
  * The 409 order when an earlier step is still pending, or null. A replaced
  * step counts as ended: its status is not pending. So does a step that is
- * not needed (1.4.6), in `notNeeded`. `suffix` ends the message.
+ * not needed (1.4.6), in `notNeeded`, and a recovery step (1.4.24): it
+ * stands aside. `suffix` ends the message.
  */
 export function blockingProblem(
   step: StepRow,
@@ -119,7 +122,8 @@ export function blockingProblem(
     (other) =>
       isBefore(other, step) &&
       other.status === "pending" &&
-      !notNeeded.has(other.id),
+      !notNeeded.has(other.id) &&
+      !standsAside(other),
   );
   if (blocking.length === 0) return null;
   return new InputError(
@@ -133,16 +137,40 @@ export function blockingProblem(
 }
 
 /**
+ * The 409 recovery (1.4.24): a recovery step starts only once the person
+ * armed it, after a question that showed its reason. The page then sends
+ * confirmRecovery.
+ */
+export function recoveryProblem(step: StepRow): InputError {
+  const reason = step.recovery?.reason ?? "";
+  return new InputError(
+    `step ${stepLabel(step)} is a recovery step: arm it first${reason ? ` (${reason})` : ""}`,
+    409,
+    {
+      code: "recovery",
+      step: stepBrief(step),
+      reason,
+    } satisfies RecoveryConflict,
+  );
+}
+
+/**
  * A step its when rule says is not needed (1.4.6): the 409 not-needed
  * unless `anyway` (D3, the owner's choice: a person may start it after a
  * "Run anyway?" question). `overridden` is the condition a start now
- * passes over, for the audit log; null when the step is needed.
+ * passes over, for the audit log; null when the step is needed. Before
+ * that, a recovery step that the person did not arm (`armed`, 1.4.24):
+ * the 409 recovery, whatever its rule says.
  */
 export function conditionProblem(
   step: StepRow,
   bundle: Pick<RunbookBundle, "conditions">,
   anyway: boolean,
+  armed = false,
 ): { problem: InputError | null; overridden: StepCondition | null } {
+  if (step.recovery && !armed) {
+    return { problem: recoveryProblem(step), overridden: null };
+  }
   const condition = bundle.conditions.get(step.id);
   if (!condition?.notNeeded) return { problem: null, overridden: null };
   if (anyway) return { problem: null, overridden: condition };

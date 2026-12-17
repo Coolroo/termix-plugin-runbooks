@@ -240,6 +240,7 @@ export function makeStep(overrides: Partial<Step> & { id: number }): Step {
     resolvedSettings: null,
     settingsHash: null,
     settingsProblem: null,
+    recovery: null,
     sequence: null,
     resolvedSequence: null,
     workdir: null,

@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.4.24
+
+### Added
+
+- **Recovery steps: a way back is its own kind of step, never the next one** (termix T-053; the owner, 2026-12-17). A step that undoes a change was a plain step with a `when` rule, so after a failed step it sat next in the list. On 2026-12-17 a sub-step fixed the failure, but the way back stayed next, and the owner ran it: it paused a build machine and turned a working system off. A step with `recovery: { "reason": "..." }` now:
+  - is never next: Next, the bar (N), the list's next kind, `agent-turn`, the order (no 409 `order`), the next step's wait timer and the progress pass over it while it has not run;
+  - shows folded in its own box with a black and red striped outline (light and dark themes), a siren icon and a **Recovery** heading: one line while its rule waits ("Not shown yet: only if step 6 failed") or does not hold ("Not needed: ..."), and **Show** while it can be used;
+  - runs only once armed: **Arm…** asks with the step, its reason and its rule, and only then do its buttons show; each still asks as usual. The server refuses every start that was not armed with 409 `recovery` (Run, Send to terminal, Done or Failed by hand, Make it or Save, Confirm, the VM button, Apply). **Disarm**, its end, or a reload put it back;
+  - reads a failure that a later sub-step fixed as fixed: when the last sub-step of the failed step that ended (6a, 6b) is done, its status rule on that step no longer holds, and its condition says `fixedBy` and "step 6 failed, but step 6b fixed it". A replacement is read in the failed step's place, as before.
+- New step kind **Recovery** (red, siren icon), with its own color in the step color settings. A recovery step cannot be an agent step (400).
+- Migration 0026 adds `steps.recovery`.
+- The agent help (MCP and docs/agent-api.md, "Recovery steps") and docs/index.md say how it works, and tell agents to make every way back a recovery step.
+
 ## 1.4.23
 
 ### Changed

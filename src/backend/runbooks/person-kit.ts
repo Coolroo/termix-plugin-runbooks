@@ -304,6 +304,8 @@ export function createPersonKit(
       step,
       bundle,
       input.conditionAnyway === true,
+      // 1.4.24: a recovery step runs only from an armed card.
+      input.confirmRecovery === true,
     );
     if (condition.problem) throw condition.problem;
     if (input.outOfOrder !== true) {

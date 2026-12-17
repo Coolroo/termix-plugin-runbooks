@@ -13,6 +13,7 @@ import type { StepCondition, WhenRule } from "./conditions.js";
 import type { DecisionChoice, DecisionSpec } from "./decisions.js";
 import type { VmSpec } from "./vms.js";
 import type { JsonValue, SettingsResult, SettingsSpec } from "./settings.js";
+import type { RecoverySpec } from "./recovery.js";
 import type { ResolvedItem, RunItem, SequenceItem } from "./sequence.js";
 import type { AskField, ByHand, GenerateField } from "./secret-steps.js";
 
@@ -440,6 +441,11 @@ export interface Step extends AmendmentView {
    * hidden from agents, or a secret's name; null when it may apply.
    */
   settingsProblem: string | null;
+  /**
+   * 1.4.24: a recovery step's reason; null on any other step. It is never
+   * the next step, and it runs only once the person armed it.
+   */
+  recovery: RecoverySpec | null;
   /** Each time a person sent it to the agent, newest first (1.4.0). */
   sent: SentToAgent[];
   revision: number;
@@ -595,6 +601,7 @@ export type ConflictBody = { error: string } & (
   | StaleConflict
   | NotNeededConflict
   | ForceConflict
+  | RecoveryConflict
 );
 
 /** 1.4.15: what opening a settings step's run answers. */
@@ -625,6 +632,16 @@ export interface ForceConflict {
   code: "force";
   action: "stop" | "restart";
   name: string;
+}
+
+/**
+ * 1.4.24: a recovery step the person did not arm. The page asks with the
+ * reason, and sends confirmRecovery only from an armed card.
+ */
+export interface RecoveryConflict {
+  code: "recovery";
+  step: StepName;
+  reason: string;
 }
 
 /** 1.4.6: the step's when rule says it is not needed; ask "Run anyway?". */

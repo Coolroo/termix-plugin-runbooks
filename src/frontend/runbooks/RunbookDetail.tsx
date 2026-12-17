@@ -313,6 +313,7 @@ export function RunbookDetail({
                     values={values}
                     lastRunEnd={lastRunEnd}
                     isVisible={isVisible}
+                    armed={kit.armed.has(item.step.id)}
                   />
                 ),
               )}

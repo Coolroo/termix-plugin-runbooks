@@ -19,6 +19,13 @@ import { DecisionStepBody } from "../decisions/DecisionStepBody";
 import { VmStepBody } from "../vms/VmStepBody";
 import { SettingsStepBody } from "../settings/SettingsStepBody";
 import {
+  RecoveryBanner,
+  RecoveryBox,
+  RecoveryFolded,
+  RecoveryHeading,
+  recoveryLook,
+} from "./RecoveryFrame";
+import {
   describeStdin,
   formatDuration,
   formatTime,
@@ -93,6 +100,7 @@ export function StepCard({
   values = NO_VALUES,
   lastRunEnd = null,
   isVisible = true,
+  armed = false,
 }: {
   /**
    * The step with its kind, marks, color and state, as the rail and the
@@ -119,6 +127,8 @@ export function StepCard({
   lastRunEnd?: string | null;
   /** The runbook's tab shows. */
   isVisible?: boolean;
+  /** 1.4.24: the person armed this recovery step on this page. */
+  armed?: boolean;
 }) {
   const { step, kind, marks, color: kindColor, state, kindRunbook } = nav;
   /** Who the runbook belongs to, for an agent step. */
@@ -133,9 +143,23 @@ export function StepCard({
   // 1.4.6: its when rule says it is not needed now (D2: one grey line).
   const condition = step.condition ?? null;
   const notNeeded = Boolean(condition?.notNeeded);
+  // 1.4.24: a recovery step is folded in its striped box, and its buttons
+  // show only once the person armed it.
+  const recovery = Boolean(step.recovery);
+  const look = recovery ? recoveryLook(step) : null;
+  const [recoveryOpen, setRecoveryOpen] = useState(false);
+  const canAct = runbookOpen && (!recovery || armed || look === "ran");
   // Done on a step with checks needs the output they read (1.4.1).
   const pasteFirst =
     (step.checks ?? []).length > 0 && outsideOutput.trim() === "";
+
+  // An armed recovery step disarms once it ended, or is no longer needed.
+  const disarm =
+    armed &&
+    (step.status !== "pending" || look === "hidden" || look === "not-needed");
+  useEffect(() => {
+    if (disarm) actions.disarmRecovery(step);
+  }, [disarm, actions, step]);
 
   // Agent edits and polls must not wipe a note being typed.
   useEffect(() => {
@@ -177,7 +201,7 @@ export function StepCard({
   const runnable =
     !running &&
     !replaced &&
-    runbookOpen &&
+    canAct &&
     step.hostId !== null &&
     step.resolvedCommand !== null &&
     step.missing.length === 0 &&
@@ -207,13 +231,17 @@ export function StepCard({
       >
         {step.title}
       </h3>
-      <KindChip
-        kind={kind}
-        step={step}
-        runbook={kindRunbook}
-        color={kindColor}
-        state={state}
-      />
+      {recovery ? (
+        <RecoveryHeading armed={armed} />
+      ) : (
+        <KindChip
+          kind={kind}
+          step={step}
+          runbook={kindRunbook}
+          color={kindColor}
+          state={state}
+        />
+      )}
       <ListBadge tone={STATUS_TONE[step.status] ?? "muted"}>
         {t(`step.status.${step.status}`)}
       </ListBadge>
@@ -291,6 +319,25 @@ export function StepCard({
     </div>
   );
 
+  // A recovery step is one line in its box until the person opens it, and
+  // opens only while it may be used.
+  if (
+    recovery &&
+    look !== null &&
+    look !== "ran" &&
+    (look !== "ready" || (!recoveryOpen && !armed))
+  ) {
+    return (
+      <RecoveryBox step={step} look={look}>
+        <RecoveryFolded
+          step={step}
+          look={look}
+          onOpen={look === "ready" ? () => setRecoveryOpen(true) : null}
+        />
+      </RecoveryBox>
+    );
+  }
+
   // A step that is not needed is one grey line until the person opens it.
   if (notNeeded && !expanded) {
     return (
@@ -338,20 +385,19 @@ export function StepCard({
     );
   }
 
-  return (
-    <section
-      className={cn(
-        "border border-border p-3 outline-none focus-visible:ring-1 focus-visible:ring-ring",
-        replaced && "border-dashed",
+  const content = (
+    <>
+      {recovery && look === "ready" && (
+        <RecoveryBanner
+          step={step}
+          armed={armed}
+          busy={busy}
+          canArm={runbookOpen}
+          onArm={() => actions.armRecovery(step)}
+          onDisarm={() => actions.disarmRecovery(step)}
+          onFold={() => setRecoveryOpen(false)}
+        />
       )}
-      style={kindStyle.card(state, kindColor)}
-      data-step={step.id}
-      data-kind={kind.id}
-      data-state={state}
-      aria-current={isNext ? "step" : undefined}
-      // The bar and the rail move the focus here (1.4.4).
-      tabIndex={-1}
-    >
       {header}
       {replacedLine}
       {notNeededLine}
@@ -364,7 +410,7 @@ export function StepCard({
       {step.decision && (
         <DecisionStepBody
           step={step}
-          runbookOpen={runbookOpen && !replaced}
+          runbookOpen={canAct && !replaced}
           busy={busy}
           onDecide={actions.decide}
         />
@@ -373,7 +419,7 @@ export function StepCard({
       {step.vm && (
         <VmStepBody
           step={step}
-          runbookOpen={runbookOpen}
+          runbookOpen={canAct}
           busy={busy}
           lastRunEnd={lastRunEnd}
           isVisible={isVisible}
@@ -385,7 +431,7 @@ export function StepCard({
       {step.settings && (
         <SettingsStepBody
           step={step}
-          runbookOpen={runbookOpen && !replaced}
+          runbookOpen={canAct && !replaced}
           busy={busy}
           lastRunEnd={lastRunEnd}
           onRead={actions.settingsRead}
@@ -401,7 +447,7 @@ export function StepCard({
       {step.secretStep && (
         <SecretStepBody
           step={step}
-          runbookOpen={runbookOpen && !replaced}
+          runbookOpen={canAct && !replaced}
           busy={busy}
           onSecret={actions.secret}
           onManual={(target, outcome) => actions.manual(target, outcome, note)}
@@ -442,7 +488,7 @@ export function StepCard({
           command={step.resolvedCommand ?? step.command}
         >
           {missingLine}
-          {runbookOpen && !replaced && step.status === "pending" && (
+          {canAct && !replaced && step.status === "pending" && (
             <div className="mt-2 flex flex-col gap-2" data-outside-paste>
               <Textarea
                 value={outsideOutput}
@@ -484,7 +530,7 @@ export function StepCard({
             step={step}
             run={latest?.items ? latest : null}
             busy={busy}
-            runbookOpen={runbookOpen && !replaced}
+            runbookOpen={canAct && !replaced}
             onSkipDelay={() => actions.skipDelay(step)}
             onTryNow={() => actions.tryNow(step)}
             onInput={actions.input}
@@ -618,7 +664,7 @@ export function StepCard({
 
       <StepButtons
         step={step}
-        runbookOpen={runbookOpen}
+        runbookOpen={canAct}
         busy={busy}
         actions={actions}
         canSendToAgent={canSendToAgent}
@@ -706,6 +752,32 @@ export function StepCard({
           className="mt-1 min-h-12 text-xs"
         />
       </div>
+    </>
+  );
+
+  if (recovery && look !== null) {
+    return (
+      <RecoveryBox step={step} look={look}>
+        {content}
+      </RecoveryBox>
+    );
+  }
+
+  return (
+    <section
+      className={cn(
+        "border border-border p-3 outline-none focus-visible:ring-1 focus-visible:ring-ring",
+        replaced && "border-dashed",
+      )}
+      style={kindStyle.card(state, kindColor)}
+      data-step={step.id}
+      data-kind={kind.id}
+      data-state={state}
+      aria-current={isNext ? "step" : undefined}
+      // The bar and the rail move the focus here (1.4.4).
+      tabIndex={-1}
+    >
+      {content}
     </section>
   );
 }

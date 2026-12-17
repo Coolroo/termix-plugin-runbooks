@@ -15,6 +15,7 @@
  */
 
 import { isAgentStep, isOutsideStep } from "./steps.js";
+import { isRecoveryStep } from "./recovery.js";
 
 /** Translates a key, as i18next's `t`. */
 export type Translate = (
@@ -53,6 +54,8 @@ export interface KindStep {
   sequence?: unknown[] | null;
   /** 1.4.15: a settings step's plugin and scope; null on any other step. */
   settings?: { plugin?: string; scope?: string } | null;
+  /** 1.4.24: a recovery step's reason; null on any other step. */
+  recovery?: { reason?: string } | null;
 }
 
 /** What a kind may know about the runbook around a step. */
@@ -103,7 +106,22 @@ export const FALLBACK_KIND = "app";
  */
 export const FINISH_KIND = "finish";
 
+/** A recovery step's kind (1.4.24): a way back, never the next step. */
+export const RECOVERY_KIND = "recovery";
+
 export const BUILT_IN_KINDS: StepKind[] = [
+  {
+    // 1.4.24: a way back, over whatever else the step is: it is never
+    // next, and the person arms it before it runs.
+    id: RECOVERY_KIND,
+    nameKey: "kind.name.recovery",
+    icon: "Siren",
+    label: (t) => t("kind.recovery"),
+    // The plugin's own red, as the box's stripes.
+    defaultColor: { light: "#b91c1c", dark: "#f87171" },
+    matches: isRecoveryStep,
+    priority: 60,
+  },
   {
     id: "lead",
     nameKey: "kind.name.lead",
@@ -319,12 +337,15 @@ export function marksOf(step: KindStep, runbook: KindRunbook): StepMark[] {
 
 /**
  * The kind of a runbook's next step: the first pending one, as the UI marks
- * it Next. Null when no step is pending.
+ * it Next. Null when no step is pending. A recovery step is never next
+ * (1.4.24).
  */
 export function nextKind(
   steps: Array<KindStep & { status: string }>,
 ): string | null {
-  const index = steps.findIndex((step) => step.status === "pending");
+  const index = steps.findIndex(
+    (step) => step.status === "pending" && !isRecoveryStep(step),
+  );
   if (index === -1) return null;
   return kindOf(steps[index], { last: index === steps.length - 1 }).id;
 }

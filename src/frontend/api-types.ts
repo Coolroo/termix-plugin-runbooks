@@ -85,6 +85,7 @@ const CONFLICTS: ReadonlySet<unknown> = new Set([
   "not-needed",
   "stale",
   "force",
+  "recovery",
 ]);
 
 /**
