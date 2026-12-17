@@ -858,7 +858,7 @@ When a step is "turn this setting on" or "add this path to a plugin's allow list
   "settings": {
     "plugin": "openbao-secrets",
     "scope": "admin",
-    "values": { "allowedAppPaths": ["paseo/apps/{{app}}/wyatt-pc"] }
+    "values": { "allowedAppPaths": ["{{app}}/wyatt-pc"] }
   }
 }
 ```
