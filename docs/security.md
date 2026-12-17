@@ -154,7 +154,7 @@ Off until an admin turns them on (see [Agent notifications](notifications.md)).
 
 ## Markdown
 
-Text from agents renders as Markdown without raw HTML and without images. Links open in a new tab without a referrer.
+Text from agents renders as Markdown without raw HTML and without images. Links open in a new tab without a referrer. Inline code and code blocks write their own text to the clipboard only when the person clicks, taps or presses Copy; Runbooks never reads the clipboard.
 
 ## Plugin API 2
 

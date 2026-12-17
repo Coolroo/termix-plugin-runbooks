@@ -252,7 +252,7 @@ export function RunbookDetail({
             {finishing && <FinishPrompt request={finishing} />}
             {moving && <MoveFolderPrompt request={moving} />}
 
-            <Markdown source={runbook.summary} />
+            <Markdown source={runbook.summary} copyCode />
 
             {runbook.effectiveValues.length > 0 && (
               <div>

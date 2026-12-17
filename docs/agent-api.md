@@ -147,7 +147,7 @@ Some commands do not run in a shell on a Termix host: PowerShell on a Windows PC
 - Refused with 400: `where` without `command`, `where` with `hostId`, `stdin`, `secretCaptures`, `exitCode` checks, and `where` on an agent step. A command with no `hostId` and no `where` is refused too.
 - The repeat guard and the command hash do not apply. Done and Failed are bound to the step's revision: a step that changed since the person saw it is refused with 409 `stale`.
 
-Every fenced code block in a step's `body` and `expect` also gets a Copy button; inline code does not.
+Every fenced code block in a step's `body` and `expect`, and in the runbook's `summary`, also gets a Copy button. Inline code copies itself (1.4.22): one click or tap on a code span copies its exact text, in a step's `body` and `expect`, the `summary` and a decision option's `description`. Wrap each value the person copies (a path, a name, an address, a short command) in backticks. A code span inside a link stays a link and does not copy.
 
 ### Who a runbook belongs to
 

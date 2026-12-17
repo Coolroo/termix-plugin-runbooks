@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.22
+
+### Changed
+
+- **One click or tap copies a value in `code`** (termix T-052; the owner, 2026-12-16). Selecting text with the mouse or a finger is unreliable in Termix, so paths, names and commands were hard to copy. Each inline code span in a step's text, the runbook's summary and a decision's options now copies its exact text on a click, a tap, or Enter or Space after Tab. It shows **Copied** beside it for a moment, and a message when the browser does not allow the copy. A pointer, a hover color and the title "Click or tap to copy" show that a span copies. Code inside a link stays a link. It uses the same copy as the Copy buttons, and stock Termix runs it.
+- **Code blocks in a runbook's summary also have a Copy button**, as code blocks in a step's text have.
+- The agent help for `body`, `expect`, `summary` and a decision option's `description` (MCP and docs/agent-api.md) tells agents to wrap each value the person copies in backticks.
+
 ## 1.4.21
 
 ### Changed

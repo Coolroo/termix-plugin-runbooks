@@ -36,7 +36,7 @@ Read the [docs](docs/index.md) to set it up and use it.
 - Made and asked secrets go to the runbook, your OpenBao Secrets library or an app path, and later steps read them on standard input; without OpenBao Secrets the step shows how to do it by hand
 - Done and Failed for steps with no command
 - Steps run outside Termix (a Windows PC, a browser console): the command with a Copy button, and the pasted output checked
-- A Copy button on every code block in a step
+- A Copy button on every code block in a step, and one click or tap copies a value in `code` in the text
 - Agent steps: work the agent does itself between your steps, shown as "Waiting for the agent"
 - Events an agent reads (its turn, a failed step, a runbook done), and an optional signed webhook that tells it at once
 - Send to agent on any step, with a short note

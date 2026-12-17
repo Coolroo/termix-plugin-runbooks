@@ -101,6 +101,10 @@ A step with no command (text to read, or something to do by hand) has **Done** a
 
 A step that says **Run outside Termix: <where>** is for a command that does not run on a Termix host, such as PowerShell on a Windows PC. Press **Copy**, run the command there, paste the output into the box, and press **Done** or **Failed**. The step's checks test the pasted output. Copy is off while a value in the command has no value yet. Code blocks in a step's text also have a Copy button.
 
+### Copy a value from the text
+
+Click or tap a value in `code` in a step's text, the runbook's summary or a decision's options to copy it. It shows **Copied** beside it for a moment; if the browser does not allow the copy, a message says so and you can select the text by hand. With the keyboard, move to the value with Tab and press Enter or Space. Code blocks have a **Copy** button instead, and code inside a link opens the link (1.4.22).
+
 ### Settings steps
 
 A step that shows **Settings of <plugin>** asks you to change a few of a plugin's settings. The card reads the settings now with your session and shows each key with its value now and the value asked, or **same**. Press **Apply**, check the list in the confirm, and your browser writes exactly those values with your own Termix role; the step is done when Termix takes them, or failed with Termix's words. Apply is off, with the reason, when the plugin is not installed, your role cannot change its settings, a key is not one of its settings, or a field may hold a secret: skip the step or mark it failed. When the page cannot reach Termix's settings, the card says **Set these by hand**: open Plugins, set the values there, and press **I set them**.

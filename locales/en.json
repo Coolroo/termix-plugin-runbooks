@@ -420,6 +420,11 @@
   "common": {
     "cancel": "Cancel"
   },
+  "markdown": {
+    "copyTitle": "Click or tap to copy",
+    "copyLabel": "Copy {{text}}",
+    "copyFailed": "Could not copy. Select the text and copy it by hand."
+  },
   "settings": {
     "notifyEnabled": {
       "label": "Notify agents",

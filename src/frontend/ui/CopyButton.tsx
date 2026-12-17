@@ -1,6 +1,7 @@
 import { useState, type ComponentProps } from "react";
 import { useTranslation } from "@termix-ssh/plugin-sdk/frontend";
 import { Button } from "@termix-ssh/plugin-sdk/ui";
+import { copyText } from "./copyText";
 
 type ButtonLook = ComponentProps<typeof Button>;
 
@@ -35,10 +36,13 @@ export function CopyButton({
       title={title}
       data-copy
       onClick={() => {
-        void navigator.clipboard?.writeText(text).then(() => {
-          setCopied(true);
-          window.setTimeout(() => setCopied(false), 1200);
-        });
+        copyText(text).then(
+          () => {
+            setCopied(true);
+            window.setTimeout(() => setCopied(false), 1200);
+          },
+          () => undefined,
+        );
       }}
     >
       {copied ? t("step.copied") : (label ?? t("step.copy"))}
