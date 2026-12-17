@@ -4,7 +4,7 @@
   "name": "Coolroo Plugins",
   "apiVersion": 1,
   "publicKey": "ugy5pNjobUFpYKk3hLVBBeYiKvfEwYvVxUmjD2YbA+E=",
-  "updatedAt": "2026-12-15T01:09:53.000Z",
+  "updatedAt": "2026-12-17T02:00:45.000Z",
   "plugins": [
     {
       "id": "haw",
@@ -242,6 +242,28 @@
       "docs": "https://github.com/Coolroo/termix-plugin-openbao-secrets/tree/main/docs",
       "versions": [],
       "gated": [
+        {
+          "version": "1.0.8",
+          "api": "2",
+          "url": "https://github.com/Coolroo/termix-plugin-openbao-secrets/releases/download/v1.0.8/openbao-secrets-1.0.8.tmxplug",
+          "sha256": "314db28ec9f51907885447abe3e3b15d64f200236ef75d6a5c8663683bc40a98",
+          "signature": "5MxntD9iYYjzlotvbcNKiQj9DCKuLo5IGnwovTBaaZhBev0OfECsD7dV00hhk0Ce4z0L9Z87QOxeIGqkzhTMCg==",
+          "size": 106346,
+          "capabilities": [
+            "db:own",
+            "secrets:own",
+            "network:outbound",
+            "network:serve",
+            "ui:surface"
+          ],
+          "engine": {
+            "api": "^2.9",
+            "termix": ">=26.12.0"
+          },
+          "releaseNotesUrl": "https://github.com/Coolroo/termix-plugin-openbao-secrets/releases/tag/v1.0.8",
+          "notes": "For Termix 26.12.0 and later (plugin API 2.9), as 1.0.7.\n\n### Changed\n\n- **Allowed app paths** is a list: one input per `<app>/<host>`, a button that removes each one and an **Add path** button, instead of one text box. Enter in the last line adds a line. Blank lines are never saved. A line that is not `<app>/<host>` says why under it, with its line number.\n- The setting is now stored as a list of strings in the hidden field `allowedAppPaths` (type `json`), and the list editor is the custom field `allowedAppPathsEditor`.\n- A text saved by 1.0.7 or older (one path per line or comma) becomes its list when 1.0.8 starts, blank lines left out. Termix's settings page sends every value on **Save**, and Termix refuses that text in a `json` field, so without this no setting of the plugin could be saved. A path that is not `<app>/<host>` stays in the list, its line says why, and creating app secrets stays off until an admin fixes it. The plugin still reads both forms.\n- When the server refuses a save, its message names the line, such as `Line 3: \"nope\" is not <app>/<host>`.\n- A settings write (a Runbooks settings step, or a script) sends the paths as a list, such as `[\"my-app/web-1\", \"other/host\"]`. Termix refuses newline text for this field now: it is a `json` field, and such text is not JSON.",
+          "publishedAt": "2026-12-17T02:00:45Z"
+        },
         {
           "version": "1.0.7",
           "api": "2",
