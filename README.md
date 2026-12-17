@@ -36,7 +36,7 @@ Read the [docs](docs/index.md) to set it up and use it.
 - Made and asked secrets go to the runbook, your OpenBao Secrets library or an app path, and later steps read them on standard input; without OpenBao Secrets the step shows how to do it by hand
 - Done and Failed for steps with no command
 - Steps run outside Termix (a Windows PC, a browser console): the command with a Copy button, and the pasted output checked
-- A Copy button on every code block in a step
+- A Copy button on every code block in a step, and one click or tap copies a value in `code` in the text
 - Agent steps: work the agent does itself between your steps, shown as "Waiting for the agent"
 - Events an agent reads (its turn, a failed step, a runbook done), and an optional signed webhook that tells it at once
 - Send to agent on any step, with a short note
@@ -44,7 +44,7 @@ Read the [docs](docs/index.md) to set it up and use it.
 - Step kinds: each step shows who does it and how (Run here, the lead's step, outside Termix, in an app, Finish) with its own color, icon and label, and the current step stands out
 - Step colors an admin sets for everyone, and each person for themselves
 - A bar under the runbook that names the next step and goes to it (or press N), and a rail of the steps near you on the right edge, even in a runbook of 80 steps
-- Settings steps: values an agent asks for in a plugin's settings, shown beside the values now; Apply writes them from your browser, with your own Termix role
+- Settings steps: values an agent asks for in a plugin's settings, shown beside the values now; Apply writes them from your browser, with your own Termix role, or through Termix's own prompt for another plugin (Termix 26.12.2)
 
 <br />
 

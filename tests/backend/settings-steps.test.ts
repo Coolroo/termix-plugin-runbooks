@@ -489,6 +489,91 @@ describe("settings steps: Apply", () => {
     expect(twice.body.code).toBe("running");
   });
 
+  it("fills {{name}} inside list items, as OpenBao Secrets 1.0.8 takes allowedAppPaths", async () => {
+    const LIST = {
+      title: "Allow the app paths for beszel-agent",
+      settings: {
+        plugin: "openbao-secrets",
+        values: {
+          allowedAppPaths: [
+            "paseo/apps/{{app}}/wyatt-pc",
+            "paseo/apps/{{app}}/home-server",
+          ],
+        },
+      },
+    };
+    const { s, runbook } = await setupRunbook([LIST], {
+      values: { app: "beszel-agent" },
+    });
+    const step = await stepOf(s, runbook.id, 0);
+    const paths = [
+      "paseo/apps/beszel-agent/wyatt-pc",
+      "paseo/apps/beszel-agent/home-server",
+    ];
+    expect(step.resolvedSettings).toEqual({ allowedAppPaths: paths });
+    // Through Termix's prompt: the check, then the run with core's answer.
+    const checked = await open(s, step, { check: true });
+    expect(checked.body).toEqual({ ok: true });
+    const opened = await open(s, step);
+    expect(opened.status, JSON.stringify(opened.body)).toBe(200);
+    expect(opened.body.run.settings.asked).toEqual({ allowedAppPaths: paths });
+    const ended = await end(s, step, {
+      runId: opened.body.run.id,
+      outcome: "done",
+      status: null,
+      after: { allowedAppPaths: paths },
+    });
+    expect(ended.status, JSON.stringify(ended.body)).toBe(200);
+    expect((await stepOf(s, runbook.id, 0)).runs[0].stdout).toBe(
+      `openbao-secrets admin allowedAppPaths: ? -> ${JSON.stringify(paths)}\n`,
+    );
+  });
+
+  it("checks the gates with check true and opens no run (1.4.23)", async () => {
+    const { s, runbook } = await setupRunbook(
+      [{ title: "First", hostId: 1, command: "true" }, ALLOW],
+      { values: { app: "x" } },
+    );
+    const step = await stepOf(s, runbook.id, 1);
+    const order = await open(s, step, { check: true });
+    expect(order.status).toBe(409);
+    expect(order.body.code).toBe("order");
+    const checked = await open(s, step, { check: true, outOfOrder: true });
+    expect(checked.status, JSON.stringify(checked.body)).toBe(200);
+    expect(checked.body).toEqual({ ok: true });
+    expect((await stepOf(s, runbook.id, 1)).runs).toEqual([]);
+    const stale = await open(
+      s,
+      { ...step, settingsHash: "0".repeat(64) },
+      {
+        check: true,
+        outOfOrder: true,
+      },
+    );
+    expect(stale.status).toBe(409);
+    expect(stale.body.code).toBe("stale");
+    // Core's prompt saved: the run opens with the same flags, no before.
+    const opened = await open(s, step, { outOfOrder: true });
+    expect(opened.status, JSON.stringify(opened.body)).toBe(200);
+    expect(opened.body.run.settings.before).toBeNull();
+    const ended = await end(s, step, {
+      runId: opened.body.run.id,
+      outcome: "done",
+      status: null,
+      after: step.resolvedSettings,
+    });
+    expect(ended.status, JSON.stringify(ended.body)).toBe(200);
+    const done = await stepOf(s, runbook.id, 1);
+    expect(done.status).toBe("done");
+    expect(done.runs[0].stdout).toContain(
+      "openbao-secrets admin strict: ? -> true",
+    );
+    // A check after it asks about the repeat, as Apply does.
+    const repeat = await open(s, done, { check: true, outOfOrder: true });
+    expect(repeat.status).toBe(409);
+    expect(repeat.body.code).toBe("repeat");
+  });
+
   it("checks what the page reports", async () => {
     const { s, runbook } = await setupRunbook([ALLOW], {
       values: { app: "x" },

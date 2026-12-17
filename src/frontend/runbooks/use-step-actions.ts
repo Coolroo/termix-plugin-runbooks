@@ -4,7 +4,7 @@
  * (useRunbook), so every action shares its busy flag and its errors.
  */
 
-import type { ReactNode, RefObject } from "react";
+import { useRef, type ReactNode, type RefObject } from "react";
 import {
   usePluginApi,
   useTranslation,
@@ -32,13 +32,21 @@ import type { AskedConflict, Flags, RunbookKit } from "./use-runbook";
 import type {
   Run,
   Runbook,
+  SettingsChecked,
   SettingsOpened,
   Step,
   VmPressed,
 } from "../api-types";
 import { vmButtonKey } from "../vms/VmStepBody";
 import { consoleOpener, vmDetails } from "../vms/vm-prompts";
-import { coreSettings, type CoreWrite } from "../settings/core-settings";
+import {
+  coreSettings,
+  NOT_ALLOWED_NOW,
+  settingsPrompt,
+  type CoreWrite,
+  type PromptNote,
+  type SettingsChangeResult,
+} from "../settings/core-settings";
 import { settingsDetails } from "../settings/settings-prompts";
 import {
   hiddenKeysOf,
@@ -265,23 +273,59 @@ export function useStepActions(
    * Opens a settings step's run (1.4.15) for the request the card showed,
    * asking what the server asks. Resolves the run, or null.
    */
-  const openSettings = async (step: Step, extra: Record<string, unknown>) =>
+  const openSettings = async (
+    step: Step,
+    extra: Record<string, unknown>,
+    flags: Flags = {},
+  ) =>
     (
       await sendAsking(
-        async (flags) =>
+        async (more) =>
           (
             await api.post<SettingsOpened>(`/steps/${step.id}/settings`, {
               revision: step.revision,
               settingsHash: step.settingsHash,
               ...extra,
-              ...flags,
+              ...more,
             })
           ).data,
         { question: startQuestion(step, "settingsStep.repeatTitle") },
+        flags,
       )
     )?.run ?? null;
 
-  const core = coreSettings(app.fetch);
+  /**
+   * Checks a settings step's gates (1.4.23) without opening a run, asking
+   * what the server asks. Resolves the flags the person said yes to, or
+   * null.
+   */
+  const checkSettings = async (step: Step, flags: Flags) => {
+    let used = flags;
+    const checked = await sendAsking(
+      async (more) => {
+        used = more;
+        return (
+          await api.post<SettingsChecked>(`/steps/${step.id}/settings`, {
+            revision: step.revision,
+            settingsHash: step.settingsHash,
+            check: true,
+            ...more,
+          })
+        ).data;
+      },
+      { question: startQuestion(step, "settingsStep.repeatTitle") },
+      flags,
+    );
+    return checked ? used : null;
+  };
+
+  /**
+   * The gate answers of a settings step whose Apply core did not take
+   * ("Not allowed now"): the next Apply does not ask them again.
+   */
+  const promptFlags = useRef(new Map<number, Flags>());
+
+  const core = coreSettings(app.fetch, settingsPrompt(app));
 
   const secretAttempt = useSecretAttempt(kit);
   const openConsole = consoleOpener(app, t);
@@ -587,6 +631,71 @@ export function useStepActions(
         });
         if (done) toast.success(t("settingsStep.applied"));
         else toast.error(t("settingsStep.notApplied"));
+      }),
+
+    settingsPrompt: (step, read: CoreRead) =>
+      withBusy(async (): Promise<PromptNote | null> => {
+        const spec = step.settings!;
+        const values = step.resolvedSettings!;
+        const keys = Object.keys(values);
+        const hiddenKeys = hiddenKeysOf(values, read);
+        // The gates first, so a no there never reaches core's prompt.
+        const flags = await checkSettings(
+          step,
+          promptFlags.current.get(step.id) ?? {},
+        );
+        if (!flags) return null;
+        // Core's prompt is the confirm: it shows each value now and the
+        // new one, and saves them with the person's session.
+        let result: SettingsChangeResult;
+        try {
+          result = await core.request({
+            plugin: spec.plugin,
+            scope: spec.scope,
+            values,
+            reason: t("settingsStep.prompt.reason", {
+              runbook: runbook?.title ?? "",
+              step: stepLabel(step),
+              title: step.title,
+            }),
+          });
+        } catch (error) {
+          const message = error instanceof Error ? error.message : "";
+          if (message === NOT_ALLOWED_NOW) {
+            // Core takes a request only within seconds of a click here; a
+            // question above can take longer. Apply again skips them.
+            promptFlags.current.set(step.id, flags);
+            return { kind: "again" };
+          }
+          return { kind: "error", message: message || t("error.generic") };
+        }
+        promptFlags.current.delete(step.id);
+        if (result.cancelled) return { kind: "cancelled" };
+        // The run records what core answered: core's prompt read the
+        // values before, which the page may not, so before stays empty.
+        const run = await openSettings(
+          step,
+          hiddenKeys.length ? { hiddenKeys } : {},
+          flags,
+        );
+        if (!run) {
+          await load();
+          return null;
+        }
+        const done = result.ok;
+        await postAndShow(`/steps/${step.id}/settings/end`, {
+          runId: run.id,
+          outcome: done ? "done" : "failed",
+          status: null,
+          after: done
+            ? maskKeys(pickKeys(result.values, keys), hiddenKeys)
+            : null,
+          errors: result.errors ?? null,
+          error: done ? null : (result.error ?? null),
+        });
+        if (done) toast.success(t("settingsStep.applied"));
+        else toast.error(t("settingsStep.notApplied"));
+        return null;
       }),
 
     settingsByHand: (step) =>

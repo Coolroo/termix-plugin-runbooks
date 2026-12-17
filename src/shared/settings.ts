@@ -356,6 +356,13 @@ export interface CoreRead {
   values: Record<string, unknown> | null;
   /** The settings read's HTTP status; 0 when it was not asked. */
   status: number;
+  /**
+   * Apply asks Termix's own prompt (app.requestSettingsChange, Termix
+   * 26.12.2; 1.4.23): another plugin's settings from a frame, whose values
+   * the page may not read. Core's prompt shows the values now and decides
+   * on the person's role.
+   */
+  viaPrompt?: boolean;
 }
 
 /**
@@ -441,9 +448,13 @@ export function settingsRefusal(
   read: CoreRead,
 ): SettingsRefusal | null {
   if (!read.plugin) return { code: "not-installed" };
-  if (read.status === 403) return { code: "role" };
-  if (read.status === 404) return { code: "not-installed" };
-  if (!read.values) return { code: "read-failed", status: read.status };
+  // Through Termix's prompt there is no read of the values: core's prompt
+  // reads them and refuses for the person's role itself.
+  if (!read.viaPrompt) {
+    if (read.status === 403) return { code: "role" };
+    if (read.status === 404) return { code: "not-installed" };
+    if (!read.values) return { code: "read-failed", status: read.status };
+  }
   for (const key of Object.keys(asked)) {
     const field = read.fields.find((each) => each.key === key);
     if (!field) return { code: "unknown-key", key };

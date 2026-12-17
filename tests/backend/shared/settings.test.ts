@@ -174,6 +174,27 @@ describe("the card's read of core", () => {
     });
   });
 
+  it("through Termix's prompt, refuses only from the fields (1.4.23)", () => {
+    const prompt: CoreRead = {
+      ...read,
+      values: null,
+      status: 0,
+      viaPrompt: true,
+    };
+    // No read of the values: core's prompt decides on the role.
+    expect(settingsRefusal({ paths: "x" }, prompt)).toBeNull();
+    expect(
+      settingsRefusal({ paths: "x" }, { ...prompt, plugin: null }),
+    ).toEqual({ code: "not-installed" });
+    expect(settingsRefusal({ nope: 1 }, prompt)).toEqual({
+      code: "unknown-key",
+      key: "nope",
+    });
+    expect(settingsRefusal({ token: "x" }, prompt)).toMatchObject({
+      code: "secret-field",
+    });
+  });
+
   it("keeps only the step's keys of core's answer", () => {
     expect(
       pickKeys({ paths: "a", token: { set: true }, other: 1 }, ["paths", "on"]),

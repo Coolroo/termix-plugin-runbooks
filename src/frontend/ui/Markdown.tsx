@@ -1,7 +1,24 @@
+import {
+  createContext,
+  useContext,
+  useState,
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { toast } from "sonner";
+import { useTranslation } from "@termix-ssh/plugin-sdk/frontend";
 import { cn } from "@termix-ssh/plugin-sdk/ui";
 import { CopyButton } from "./CopyButton";
+import { copyText } from "./copyText";
+
+/**
+ * True inside a link or a code block, where inline code is plain: a click on
+ * a link follows it, and a block has its own Copy button.
+ */
+const PlainCode = createContext(false);
 
 /** The text of a syntax tree node, as a code block holds it. */
 interface TextNode {
@@ -18,13 +35,89 @@ function nodeText(node: TextNode | undefined): string {
 }
 
 /**
+ * Inline code that copies its exact text on a click, a tap, Enter or Space
+ * (1.4.22), and says "Copied" beside it for a moment. A copy that fails says
+ * so in a toast. The click does not reach a label around it, so a decision's
+ * option is not picked by copying from its description.
+ */
+function CopyCode({ text, children }: { text: string; children: ReactNode }) {
+  const { t } = useTranslation();
+  const [copied, setCopied] = useState(false);
+  const copy = (event: MouseEvent | KeyboardEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+    copyText(text).then(
+      () => {
+        setCopied(true);
+        window.setTimeout(() => setCopied(false), 1200);
+      },
+      () => {
+        toast.error(t("markdown.copyFailed"));
+      },
+    );
+  };
+  return (
+    <>
+      <code
+        role="button"
+        tabIndex={0}
+        title={t("markdown.copyTitle")}
+        aria-label={t("markdown.copyLabel", { text })}
+        data-copy-code
+        className={cn(
+          "cursor-pointer bg-muted px-1 py-0.5 font-mono text-[0.85em] outline-none transition-colors hover:bg-accent-brand/20 hover:ring-1 hover:ring-accent-brand/50 focus-visible:ring-2 focus-visible:ring-accent-brand",
+          copied && "bg-accent-brand/20",
+        )}
+        onClick={copy}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" || event.key === " ") copy(event);
+        }}
+      >
+        {children}
+      </code>
+      {copied && (
+        <span
+          role="status"
+          className="ml-1 select-none text-[0.75em] font-medium text-accent-brand"
+        >
+          {t("step.copied")}
+        </span>
+      )}
+    </>
+  );
+}
+
+/** A `code` element: a copy control when it is inline and not in a link. */
+function InlineCode({
+  block,
+  text,
+  children,
+}: {
+  block: boolean;
+  text: string;
+  children: ReactNode;
+}) {
+  const plain = useContext(PlainCode);
+  if (block) return <code className="font-mono">{children}</code>;
+  if (plain) {
+    return (
+      <code className="bg-muted px-1 py-0.5 font-mono text-[0.85em]">
+        {children}
+      </code>
+    );
+  }
+  return <CopyCode text={text}>{children}</CopyCode>;
+}
+
+/**
  * Markdown written by an agent. No raw HTML (react-markdown drops it unless
  * told otherwise), no images, and links open outside Termix without a
  * referrer, so a runbook cannot load anything or inject markup. Unsafe link
  * schemes are dropped by react-markdown's default URL check.
  *
  * With `copyCode` (1.4.0), each fenced code block gets a Copy button, as a
- * step's command has. Inline code gets none.
+ * step's command has. Inline code copies itself on a click everywhere
+ * (1.4.22), except inside a link.
  */
 export function Markdown({
   source,
@@ -51,7 +144,7 @@ export function Markdown({
           pre: ({ children, node }) => {
             const block = (
               <pre className="my-2 overflow-x-auto border border-border bg-muted/40 p-2 font-mono text-xs">
-                {children}
+                <PlainCode.Provider value>{children}</PlainCode.Provider>
               </pre>
             );
             if (!copyCode) return block;
@@ -66,16 +159,10 @@ export function Markdown({
               </div>
             );
           },
-          code: ({ className: cls, children }) => (
-            <code
-              className={cn(
-                cls
-                  ? "font-mono"
-                  : "bg-muted px-1 py-0.5 font-mono text-[0.85em]",
-              )}
-            >
+          code: ({ className: cls, children, node }) => (
+            <InlineCode block={!!cls} text={nodeText(node as TextNode)}>
               {children}
-            </code>
+            </InlineCode>
           ),
           a: ({ href, children }) => (
             <a
@@ -84,7 +171,7 @@ export function Markdown({
               rel="noopener noreferrer nofollow"
               className="text-accent-brand underline underline-offset-2"
             >
-              {children}
+              <PlainCode.Provider value>{children}</PlainCode.Provider>
             </a>
           ),
           table: ({ children }) => (

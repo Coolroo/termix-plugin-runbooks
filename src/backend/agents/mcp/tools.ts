@@ -40,6 +40,9 @@ const VALUE_SYNTAX =
 const TEXT_VALUES =
   "{{name}} values work here too, with the command's values: get_runbook returns the text as written and resolved (resolvedBody, resolvedExpect, resolvedWhere; textMissing names values not set yet, which show to the person as not set and do not stop the step). In Markdown a value shows as text (its Markdown is escaped), and inside a code span or code block as it is. Secrets are never values.";
 
+const TEXT_COPY =
+  "Wrap each value the person copies (a path, a name, an address, a short command) in backticks: one click or tap on a code span copies its exact text, and a fenced code block has a Copy button. A code span inside a link stays a link.";
+
 const OPEN_LINK =
   "Each runbook has openPath, a link relative to the Termix address: give the person the Termix address followed by openPath (for example https://termix.example.com/?view=runbook&id=12). It opens that runbook in the Runbooks tab, after a sign-in if needed.";
 
@@ -528,7 +531,7 @@ const STEP_SCHEMA = {
     },
     body: {
       type: "string",
-      description: `Markdown shown before the command: why and what to check. ${TEXT_VALUES}`,
+      description: `Markdown shown before the command: why and what to check. ${TEXT_COPY} ${TEXT_VALUES}`,
     },
     hostId: {
       type: ["integer", "null"],
@@ -559,8 +562,7 @@ const STEP_SCHEMA = {
     },
     expect: {
       type: "string",
-      description:
-        "Markdown: what the person should see when the step works. {{name}} values work here, as in body.",
+      description: `Markdown: what the person should see when the step works. ${TEXT_COPY} {{name}} values work here, as in body.`,
     },
     captures: {
       type: "array",
@@ -666,7 +668,7 @@ const STEP_SCHEMA = {
       additionalProperties: false,
       required: ["plugin", "values"],
       description:
-        'A settings step (1.4.15): the person sees each key\'s value now and the value you ask for, presses Apply, and their own browser writes the values to one plugin\'s settings in Termix with their own session and permissions (admin scope needs their Termix role to manage plugins). Nothing is granted to you or to Runbooks. plugin "runbooks" changes Runbooks itself. The card refuses a plugin that is not installed, a key the plugin does not declare for the scope, and secret or custom fields (set those in the plugin\'s own screen). String values may use {{name}} as a command does, but never a value of a step hidden from agents or a secret\'s name; Apply waits until every named value is set. A settings step has no hostId, command, captures, checks, stdin, sequence, vm or secret fields, and cannot be an agent step. Its run (mode settings) has settings { plugin, scope, keys, asked, before, after, errors, status, manual } and one output line per key, such as: openbao-secrets admin allowedAppPaths: "a" -> "a,b". The usual wait timer, order, when rule and repeat guard apply.',
+        'A settings step (1.4.15): the person sees each key\'s value now and the value you ask for, presses Apply, and their own browser writes the values to one plugin\'s settings in Termix with their own session and permissions (admin scope needs their Termix role to manage plugins). Nothing is granted to you or to Runbooks. plugin "runbooks" changes Runbooks itself. The card refuses a plugin that is not installed, a key the plugin does not declare for the scope, and secret or custom fields (set those in the plugin\'s own screen). String values may use {{name}} as a command does, but never a value of a step hidden from agents or a secret\'s name; Apply waits until every named value is set. A settings step has no hostId, command, captures, checks, stdin, sequence, vm or secret fields, and cannot be an agent step. Its run (mode settings) has settings { plugin, scope, keys, asked, before, after, errors, status, manual } and one output line per key, such as: openbao-secrets admin allowedAppPaths: ["a"] -> ["a","b"]. Give each value in the form the plugin\'s field takes, such as a list of strings for a list (OpenBao Secrets 1.0.8 allowedAppPaths: ["{{app}}/wyatt-pc"]); {{name}} fills inside list items too. For another plugin on Termix 26.12.2 or later (1.4.23), Apply opens Termix\'s own prompt, which shows the values now and saves them as the person; the run then has before null and lines such as: openbao-secrets admin allowedAppPaths: ? -> ["a","b"]. A cancel there leaves no run. On older Termix the person sets another plugin\'s values by hand (manual true). The usual wait timer, order, when rule and repeat guard apply.',
       properties: {
         plugin: {
           type: "string",
@@ -711,7 +713,7 @@ const STEP_SCHEMA = {
               description: {
                 type: ["string", "null"],
                 maxLength: 1000,
-                description: "Short Markdown under the label.",
+                description: `Short Markdown under the label. ${TEXT_COPY}`,
               },
             },
           },
@@ -860,7 +862,7 @@ export const TOOLS = [
         folder: FOLDER_SCHEMA,
         summary: {
           type: "string",
-          description: "Markdown: what the runbook does and why.",
+          description: `Markdown: what the runbook does and why. ${TEXT_COPY}`,
         },
         values: {
           type: "object",

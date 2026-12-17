@@ -25,6 +25,7 @@ import {
 } from "../../shared/settings";
 import type { Translate } from "../../shared/step-kinds";
 import type { Run, Step } from "../api-types";
+import type { PromptNote } from "./core-settings";
 
 /** A value as text: JSON, pretty-printed; "(not set)" when there is none. */
 export function valueText(t: Translate, value: unknown): string {
@@ -153,8 +154,11 @@ export function SettingsRows({
  * cannot apply (the plugin is not installed, the person's role cannot
  * change it, a key it does not declare, a field that may hold a secret).
  * When the page cannot reach core here, the person sets the values by
- * hand in Termix's own screen and presses "I set them". A run whose
- * browser did not report back asks how it went.
+ * hand in Termix's own screen and presses "I set them". Another plugin's
+ * settings from a frame, on a core with app.requestSettingsChange (1.4.23):
+ * the card shows the values asked, and Apply opens Termix's own prompt,
+ * which shows the values now. A run whose browser did not report back
+ * asks how it went.
  */
 export function SettingsStepBody({
   step,
@@ -163,6 +167,7 @@ export function SettingsStepBody({
   lastRunEnd = null,
   onRead,
   onApply,
+  onPrompt,
   onByHand,
   onEnd,
   onFailed,
@@ -175,6 +180,7 @@ export function SettingsStepBody({
   lastRunEnd?: string | null;
   onRead: (step: Step) => Promise<CoreRead>;
   onApply: (step: Step, read: CoreRead) => void;
+  onPrompt: (step: Step, read: CoreRead) => Promise<PromptNote | null>;
   onByHand: (step: Step) => void;
   onEnd: (
     step: Step,
@@ -192,6 +198,8 @@ export function SettingsStepBody({
   /** The page cannot reach core here: the person sets them by hand. */
   const [byHand, setByHand] = useState(false);
   const [reading, setReading] = useState(false);
+  /** What Termix's prompt answered when no run records it. */
+  const [note, setNote] = useState<PromptNote | null>(null);
   const latest = step.runs[0];
   const unreported =
     latest?.mode === "settings" && latest.status === "awaiting-output"
@@ -249,6 +257,20 @@ export function SettingsStepBody({
     step.settingsHash === null;
   const failedRun =
     latest?.mode === "settings" && latest.status === "failed" ? latest : null;
+  const viaPrompt = Boolean(read?.viaPrompt) && !byHand;
+
+  const press = () => {
+    if (!read) return;
+    if (!read.viaPrompt) {
+      onApply(step, read);
+      return;
+    }
+    setNote(null);
+    // From the click: core takes the request only right after one.
+    void onPrompt(step, read).then((answer) => {
+      if (mounted.current) setNote(answer);
+    });
+  };
 
   return (
     <div
@@ -302,8 +324,12 @@ export function SettingsStepBody({
         </Alert>
       )}
 
-      <p className="text-xs text-muted-foreground" data-settings-as-you>
-        {t("settingsStep.asYou")}
+      <p
+        className="text-xs text-muted-foreground"
+        data-settings-as-you
+        data-settings-via-prompt={viaPrompt || undefined}
+      >
+        {t(viaPrompt ? "settingsStep.prompt.asYou" : "settingsStep.asYou")}
       </p>
 
       {byHand ? (
@@ -427,12 +453,36 @@ export function SettingsStepBody({
         </div>
       )}
 
+      {note && !busy && (
+        <Alert
+          variant={note.kind === "error" ? "destructive" : "default"}
+          className="py-2"
+          data-settings-note={note.kind}
+        >
+          <PluginIcon
+            name={
+              note.kind === "cancelled"
+                ? "Ban"
+                : note.kind === "again"
+                  ? "MousePointerClick"
+                  : "TriangleAlert"
+            }
+            aria-hidden="true"
+          />
+          <AlertTitle>
+            {t(`settingsStep.prompt.${note.kind}`, {
+              error: note.kind === "error" ? note.message : "",
+            })}
+          </AlertTitle>
+        </Alert>
+      )}
+
       {open && (
         <div>
           <Button
             size="sm"
             disabled={blocked}
-            onClick={() => read && onApply(step, read)}
+            onClick={press}
             data-settings-apply
           >
             {t("settingsStep.apply")}

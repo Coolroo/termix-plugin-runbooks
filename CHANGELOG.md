@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.4.23
+
+### Changed
+
+- **A settings step applies another plugin's settings again, through Termix's own prompt** (termix T-050). Since 1.4.18 Runbooks' screens run in a frame, which may write only Runbooks' own settings, so a step for another plugin (such as OpenBao Secrets' allowed app paths) said **Set these by hand**. On Termix 26.12.2 and later, which has `app.requestSettingsChange` (termix T-049, Termix-SSH/Termix#2145), the card shows the values asked and **Apply** opens Termix's prompt: the plugin, the scope, the step as the reason, and each value now and the new value, secrets only as set or not set. Termix saves them with the person's own session and checks. The step is done, or failed with Termix's words for each key; the run has no values before, since the frame may not read them, and its lines say `? -> ["a","b"]`.
+- **Cancel in Termix's prompt changes nothing**: the step stays open and no run is kept. Runbooks checks the step's questions (repeat, order, wait, `when`) first, with a new check-only `check: true` on `POST /steps/{id}/settings`, and opens the run only once Termix answered.
+- **Press Apply again when Termix asks for a new click.** Termix opens its prompt only within seconds of a click on the page; when a question took longer, the card says so, and the next **Apply** does not ask the same questions again.
+- **Stock Termix 26.12.0 and 26.12.1 keep Set these by hand**, as in 1.4.22: Runbooks looks for the call and still needs only Termix 26.12.0. A step for Runbooks itself applies as before, with its own confirm.
+- The agent help (MCP and docs/agent-api.md), docs/index.md and docs/security.md say how the prompt works.
+- **The settings step examples give `allowedAppPaths` as a list of strings** (termix f-bfbbd194), the form OpenBao Secrets 1.0.8 keeps it in: `["{{app}}/wyatt-pc"]`. Termix refuses that field as text with new lines. `{{name}}` fills inside list items, as in any string of a step's values.
+
+## 1.4.22
+
+### Changed
+
+- **One click or tap copies a value in `code`** (termix T-052; the owner, 2026-12-16). Selecting text with the mouse or a finger is unreliable in Termix, so paths, names and commands were hard to copy. Each inline code span in a step's text, the runbook's summary and a decision's options now copies its exact text on a click, a tap, or Enter or Space after Tab. It shows **Copied** beside it for a moment, and a message when the browser does not allow the copy. A pointer, a hover color and the title "Click or tap to copy" show that a span copies. Code inside a link stays a link. It uses the same copy as the Copy buttons, and stock Termix runs it.
+- **Code blocks in a runbook's summary also have a Copy button**, as code blocks in a step's text have.
+- The agent help for `body`, `expect`, `summary` and a decision option's `description` (MCP and docs/agent-api.md) tells agents to wrap each value the person copies in backticks.
+
 ## 1.4.21
 
 ### Changed

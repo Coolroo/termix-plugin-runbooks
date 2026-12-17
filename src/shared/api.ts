@@ -602,6 +602,14 @@ export interface SettingsOpened {
   run: Run;
 }
 
+/**
+ * 1.4.23: what a check of a settings step answers: every gate passed (or
+ * the person said yes to it), and no run is open yet.
+ */
+export interface SettingsChecked {
+  ok: true;
+}
+
 /** 1.4.7: what a VM step's button answers. */
 export interface VmPressed {
   run: Run;

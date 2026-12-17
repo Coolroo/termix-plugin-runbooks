@@ -203,18 +203,7 @@ describe("escaped values render as the same characters", () => {
     ]);
   });
 
-  it("shows a backtick value in a code span and a fence exactly", () => {
-    const value = "a`b``c ```";
-    const inline = fillMarkdown("`{{v}}`", { v: value }).text;
-    const fenced = fillMarkdown("```\n{{v}}\n```", { v: "x\n```\ny" }).text;
-    const { container } = render(
-      <>
-        <Markdown source={inline} />
-        <Markdown source={fenced} />
-      </>,
-    );
-    const codes = container.querySelectorAll("code");
-    expect(codes[0].textContent).toBe(value);
-    expect(codes[1].textContent).toBe("x\n```\ny\n");
-  });
+  // A backtick value in a code span and a fence: markdown-copy.test.tsx
+  // (1.4.22). Inline code copies itself, and after this file renders the
+  // app, its useTranslation works only inside the plugin's components.
 });
