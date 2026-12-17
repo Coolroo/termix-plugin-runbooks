@@ -9,6 +9,7 @@
 - **Press Apply again when Termix asks for a new click.** Termix opens its prompt only within seconds of a click on the page; when a question took longer, the card says so, and the next **Apply** does not ask the same questions again.
 - **Stock Termix 26.12.0 and 26.12.1 keep Set these by hand**, as in 1.4.22: Runbooks looks for the call and still needs only Termix 26.12.0. A step for Runbooks itself applies as before, with its own confirm.
 - The agent help (MCP and docs/agent-api.md), docs/index.md and docs/security.md say how the prompt works.
+- **The settings step examples give `allowedAppPaths` as a list of strings** (termix f-bfbbd194), the form OpenBao Secrets 1.0.8 keeps it in: `["paseo/apps/{{app}}/wyatt-pc"]`. Termix refuses that field as text with new lines. `{{name}}` fills inside list items, as in any string of a step's values.
 
 ## 1.4.22
 

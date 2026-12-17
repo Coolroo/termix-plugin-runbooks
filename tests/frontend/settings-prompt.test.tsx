@@ -40,7 +40,7 @@ afterEach(() => {
 const SPEC: SettingsSpec = {
   plugin: "openbao-secrets",
   scope: "admin",
-  values: { allowedAppPaths: "a,b", strict: true },
+  values: { allowedAppPaths: ["a", "b"], strict: true },
 };
 
 const settingsStep = (
@@ -59,7 +59,7 @@ const settingsStep = (
 };
 
 const FIELDS = [
-  { key: "allowedAppPaths", type: "string" },
+  { key: "allowedAppPaths", type: "json" },
   { key: "strict", type: "boolean" },
   { key: "token", type: "secret" },
 ];
@@ -209,7 +209,7 @@ describe("settings steps through Termix's prompt (T-050)", () => {
     const { posts, post } = server(step);
     const prompt = vi.fn(async () => ({
       ok: true,
-      values: { allowedAppPaths: "a,b", strict: true },
+      values: { allowedAppPaths: ["a", "b"], strict: true },
     }));
     await open(step, prompt, post);
     await promptReady(1);
@@ -218,7 +218,7 @@ describe("settings steps through Termix's prompt (T-050)", () => {
     expect(box.querySelector("[data-settings-now]")).toBeNull();
     expect(
       box.querySelector('[data-settings-row="allowedAppPaths"]')!.textContent,
-    ).toContain('"a,b"');
+    ).toContain('"b"');
     expect(box.querySelector("[data-settings-as-you]")!.textContent).toBe(
       locales.settingsStep.prompt.asYou,
     );
@@ -233,7 +233,7 @@ describe("settings steps through Termix's prompt (T-050)", () => {
     expect(prompt).toHaveBeenCalledWith({
       plugin: "openbao-secrets",
       scope: "admin",
-      values: { allowedAppPaths: "a,b", strict: true },
+      values: { allowedAppPaths: ["a", "b"], strict: true },
       reason: 'Runbook "Paths", step 1: Allow the app path',
     });
     expect(posts[0]).toEqual({
@@ -251,7 +251,7 @@ describe("settings steps through Termix's prompt (T-050)", () => {
         runId: 31,
         outcome: "done",
         status: null,
-        after: { allowedAppPaths: "a,b", strict: true },
+        after: { allowedAppPaths: ["a", "b"], strict: true },
         errors: null,
         error: null,
       },
@@ -266,7 +266,7 @@ describe("settings steps through Termix's prompt (T-050)", () => {
     const { posts, post } = server(step);
     const prompt = vi.fn(async () => ({
       ok: true,
-      values: { allowedAppPaths: "a,b", strict: true },
+      values: { allowedAppPaths: ["a", "b"], strict: true },
     }));
     await open(step, prompt, post);
     await promptReady(1);
@@ -348,7 +348,7 @@ describe("settings steps through Termix's prompt (T-050)", () => {
       .mockRejectedValueOnce(new Error("Not allowed now"))
       .mockResolvedValueOnce({
         ok: true,
-        values: { allowedAppPaths: "a,b", strict: true },
+        values: { allowedAppPaths: ["a", "b"], strict: true },
       });
     await open(step, prompt, post);
     await promptReady(1);
