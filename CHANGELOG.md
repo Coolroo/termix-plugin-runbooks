@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.4.25
+
+### Fixed
+
+- **A run no longer stays "running" for ever after its command is gone** (termix BUG-031; runbook 314, 2026-12-18). Under plugin API 2, a Run keeps the person's rights for 10 minutes from the press. A step with a time limit of 10 minutes (600000 ms) ends after them, so its end could not be written: the run stayed running, Stop said "This step is not running", `amend` refused the step (409 `running`) and later agent steps got 409 `order`, until Termix restarted. Seen on an interactive step that waited for input at a `read` prompt. Now:
+  - A Run writes its end as Runbooks itself, with no person's rights: it ends at its time limit, also after 10 minutes. Only its audit line needs the person, and goes to the log when Termix refuses it.
+  - A run stored as running whose command is gone (lost) ends, failed: **Stop** ends it as `stopped by <user>`, and a read of its runbook, an agent's `amend` or step-done ends it as interrupted. Its error says its command was no longer running.
+  - A Run whose end could not be written for another reason ends the same way at once.
+  - The time limit counts from the request: a command whose channel or terminal the server never opens times out too.
+- **A step a person skipped while its run was open stays skipped** when Termix restarts. The sweep at start failed it, with a `step-failed` event; now it ends only the run.
+
 ## 1.4.24
 
 ### Added

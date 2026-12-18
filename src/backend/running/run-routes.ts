@@ -431,7 +431,8 @@ export function registerRunRoutes(router: Router, kit: PersonKit): void {
    *     description: >
    *       Sends TERM where the server takes signals, then closes the
    *       command's channel. The run ends failed with "stopped by <user>".
-   *       A person only; refused for a Termix API key.
+   *       A run stored as running whose command is gone ends the same way,
+   *       at once (BUG-031). A person only; refused for a Termix API key.
    *     tags: [Runbooks]
    *     responses:
    *       200: { description: The run }
@@ -441,12 +442,29 @@ export function registerRunRoutes(router: Router, kit: PersonKit): void {
     "/steps/:id/stop",
     ...act,
     wrap(async (req) => {
-      const { step } = await stepContext(pathId(req));
+      // The step alone: reading its runbook would end a lost run as
+      // interrupted before this Stop could end it as stopped.
+      const step = await store.getStep(pathId(req));
+      if (!step) throw new InputError("step not found", 404);
       const record = live.byStep(step.id);
       if (!record) {
-        throw new InputError("this step is not running", 409, {
-          code: "not-running",
-        });
+        const [lost] = await live.closeLost(
+          await store.listRuns({ stepId: step.id, status: "running" }),
+          { by: actor() },
+        );
+        if (!lost) {
+          throw new InputError("this step is not running", 409, {
+            code: "not-running",
+          });
+        }
+        await audit(
+          req,
+          "runbooks_step_stop",
+          step,
+          `runbook ${step.runbookId} step ${stepLabel(step)} run ${lost.id} stopped: its command was no longer running`,
+          true,
+        );
+        return shownRun(lost.id);
       }
       if (!record.stoppedBy) {
         record.stoppedBy = actor();

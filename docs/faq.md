@@ -47,7 +47,7 @@ Watch the running step. Its output shows as it arrives, with **Running for m:ss*
 
 ## What does Stop do?
 
-It sends the command a TERM signal, where the SSH server accepts signals, and closes the command's session. Many servers ignore signals for a command without a terminal, and some programs keep running after their session closes. Check the host if it matters. The run is kept as Failed with "stopped by" and your user, and the output so far. Agents and Termix API keys cannot stop a run.
+It sends the command a TERM signal, where the SSH server accepts signals, and closes the command's session. Many servers ignore signals for a command without a terminal, and some programs keep running after their session closes. Check the host if it matters. The run is kept as Failed with "stopped by" and your user, and the output so far. A step that still shows running after its command is gone (1.4.25) stops the same way. Agents and Termix API keys cannot stop a run.
 
 ## Send to terminal says it could not send
 

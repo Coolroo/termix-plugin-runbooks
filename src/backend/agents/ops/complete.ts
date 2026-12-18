@@ -36,6 +36,7 @@ import type { Events } from "../events.js";
 import type { Access, AgentCaller } from "./access.js";
 import type { Reads } from "./reads.js";
 import type { AgentAudit } from "./ops.js";
+import type { LiveRuns } from "../../running/live.js";
 import {
   checkCapturedReads,
   checkSecretReads,
@@ -47,7 +48,12 @@ import {
 export function createComplete(
   store: Store,
   events: Events,
-  options: { audit?: AgentAudit; banSleep?: () => Promise<boolean> },
+  options: {
+    audit?: AgentAudit;
+    banSleep?: () => Promise<boolean>;
+    /** Lost runs end before a step is checked (BUG-031). */
+    live?: LiveRuns;
+  },
   { checkHosts, checkPlatforms, ownStep }: Access,
   { getRunbook }: Pick<Reads, "getRunbook">,
 ) {
@@ -82,7 +88,9 @@ export function createComplete(
         { code: "ended" },
       );
     }
-    const bundle = (await loadBundle(store, runbook.id))!;
+    // With the live runs, so a lost run before this step ends first and does
+    // not block it (BUG-031).
+    const bundle = (await loadBundle(store, runbook.id, options.live))!;
     // An agent never starts a step its rule says is not needed (1.4.6):
     // only a person may, after "Run anyway?".
     const condition = conditionProblem(step, bundle, false);
@@ -187,6 +195,11 @@ export function createComplete(
         { code: "closed" },
       );
     }
+    // BUG-031: a run whose command is gone ends now, as it would on a read
+    // of the runbook, and does not hold the step.
+    await options.live?.closeLost(
+      await store.listRuns({ stepId: step.id, status: "running" }),
+    );
     const steps = await store.listSteps(runbook.id);
     const runs = await store.listRuns({ stepId: step.id });
     if (

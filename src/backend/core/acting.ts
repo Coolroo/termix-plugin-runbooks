@@ -14,10 +14,44 @@
  * acting now: it never acts as anyone else (T-032, no users:impersonate).
  *
  * The token still ends 10 minutes after the work starts: what a run records
- * later than that is lost (docs/security.md, "Plugin API 2").
+ * later than that is lost (docs/security.md, "Plugin API 2"), except a
+ * Run's end, which it writes through ownWork (BUG-031).
  */
 
+import { AsyncLocalStorage } from "node:async_hooks";
 import type { PluginContext } from "@termix-ssh/plugin-sdk/backend";
+
+/** Runs a function in the context activate ran in; null before activate. */
+let own: (<R>(fn: () => R) => R) | null = null;
+
+/**
+ * Keeps the context activate runs in, with no person (BUG-031). Core
+ * activates a plugin with no actor; where an actor is set anyway, nothing
+ * is kept and ownWork runs as the caller.
+ */
+export function keepOwnContext(ctx: PluginContext): void {
+  own =
+    ctx.currentActor() === undefined &&
+    typeof AsyncLocalStorage.snapshot === "function"
+      ? AsyncLocalStorage.snapshot()
+      : null;
+}
+
+export function dropOwnContext(): void {
+  own = null;
+}
+
+/**
+ * Runbooks' own writes about work a person started (BUG-031): a run's end,
+ * written to its own tables, which need no person. Under plugin API 2, work
+ * started through keepActing has the person's rights for 10 minutes only;
+ * a run that ends later (a step with a time limit of 10 minutes ends
+ * after them) could then not write its end, and stayed running. Here its
+ * ctx calls carry no person's token, as calls from activate or a timer do.
+ */
+export function ownWork<T>(fn: () => Promise<T>): Promise<T> {
+  return own ? own(fn) : fn();
+}
 
 export function keepActing<T>(
   ctx: PluginContext,

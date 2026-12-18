@@ -8,13 +8,19 @@
 import type { RunRow } from "../runbooks/store/types.js";
 import { now, type Store } from "../runbooks/store/store.js";
 import type { StreamName } from "./stream-exec.js";
-import { SYSTEM, type Events } from "../agents/events.js";
+import { SYSTEM, type Events, type FailReason } from "../agents/events.js";
 import type { Run, RunInput } from "../../shared/api.js";
 import { noErrorParts } from "./run-error.js";
 
 const FLUSH_MS = 2000;
 export const INTERRUPTED = "interrupted: Termix restarted while it ran";
 export const PLUGIN_STOPPED = "interrupted: Runbooks was stopped while it ran";
+/**
+ * BUG-031: a run stored as running that nothing in this process runs any
+ * more, so nothing will write its end.
+ */
+export const LOST =
+  "interrupted: its command was no longer running, and its end was never written";
 
 export interface LiveRun {
   runId: number;
@@ -102,8 +108,33 @@ export function storedRun(run: RunRow): ShownRun {
 
 export type LiveRuns = ReturnType<typeof createLiveRuns>;
 
-export function createLiveRuns(store: Store, flushMs = FLUSH_MS) {
+/**
+ * `events` lets closeLost end lost runs; without it (tests of the buffer
+ * alone) closeLost ends none.
+ */
+export function createLiveRuns(
+  store: Store,
+  events?: Events,
+  flushMs = FLUSH_MS,
+) {
   const runs = new Map<number, Entry>();
+  /**
+   * Steps a run or a send is working on (person-kit's claim). A Run holds
+   * its step from before its run is written until the run's end is
+   * written, so a running run whose step is not held and that has no entry
+   * here is lost (BUG-031).
+   */
+  const held = new Set<number>();
+  /** Lost runs being closed now, so two reads close each one once. */
+  const closing = new Set<number>();
+
+  function isLostNow(run: RunRow): boolean {
+    return (
+      run.status === "running" && !runs.has(run.id) && !held.has(run.stepId)
+    );
+  }
+
+  const isLost = (run: RunRow) => isLostNow(run) && !closing.has(run.id);
 
   function flush(entry: Entry): Promise<void> {
     if (entry.timer) {
@@ -285,6 +316,46 @@ export function createLiveRuns(store: Store, flushMs = FLUSH_MS) {
       runs.delete(runId);
     },
 
+    /** Holds a step; false when it is held already. */
+    hold(stepId: number): boolean {
+      if (held.has(stepId)) return false;
+      held.add(stepId);
+      return true;
+    },
+
+    letGo(stepId: number): void {
+      held.delete(stepId);
+    },
+
+    /**
+     * Ends the runs of `list` that are lost (BUG-031): stored as running,
+     * with no command in this process and no Run starting on their step.
+     * They fail as interrupted, or as stopped by `stop.by`, and so do
+     * their steps. Returns the runs it ended.
+     */
+    async closeLost(list: RunRow[], stop?: { by: string }): Promise<RunRow[]> {
+      if (!events) return [];
+      const lost = list.filter(isLost);
+      if (lost.length === 0) return [];
+      for (const run of lost) closing.add(run.id);
+      try {
+        // Read again: another request may have ended one meanwhile.
+        const still: RunRow[] = [];
+        for (const run of lost) {
+          const fresh = await store.getRun(run.id);
+          if (fresh && isLostNow(fresh)) still.push(fresh);
+        }
+        await failRuns(store, events, still, {
+          error: stop ? `stopped by ${stop.by}; ${LOST}` : LOST,
+          reason: stop ? "stopped" : "interrupted",
+          by: stop?.by ?? SYSTEM,
+        });
+        return still;
+      } finally {
+        for (const run of lost) closing.delete(run.id);
+      }
+    },
+
     /** The views' form of runs: live output in place of the stored part. */
     show(list: RunRow[]): ShownRun[] {
       const at = Date.now();
@@ -348,14 +419,32 @@ export async function sweepInterrupted(
   events: Events,
 ): Promise<number> {
   const left = await store.listRuns({ status: "running" });
-  if (left.length === 0) return 0;
+  await failRuns(store, events, left, {
+    error: INTERRUPTED,
+    reason: "interrupted",
+    by: SYSTEM,
+  });
+  return left.length;
+}
+
+/**
+ * Fails runs that nothing will finish, keeping the output that was written,
+ * and their steps (a step-failed event each, with `end.reason`).
+ */
+async function failRuns(
+  store: Store,
+  events: Events,
+  list: RunRow[],
+  end: { error: string; reason: FailReason; by: string },
+): Promise<void> {
+  if (list.length === 0) return;
   const touched = new Set<number>();
-  for (const run of left) {
+  for (const run of list) {
     await store.updateRun(run.id, {
       status: "failed",
       finishedAt: now(),
-      error: INTERRUPTED,
-      errorParts: noErrorParts(INTERRUPTED),
+      error: end.error,
+      errorParts: noErrorParts(end.error),
     });
     // 1.4.10: a sequence's item that ran fails with it; items not reached
     // stay waiting, so Continue starts at the item that was cut off.
@@ -364,7 +453,7 @@ export async function sweepInterrupted(
       await store.updateRunItem(item.id, {
         status: "failed",
         finishedAt: now(),
-        error: INTERRUPTED,
+        error: end.error,
         nextAttemptAt: null,
       });
     }
@@ -378,24 +467,25 @@ export async function sweepInterrupted(
       await store.updateRunAttempt(attempt.id, {
         status: "failed",
         finishedAt: now(),
-        error: INTERRUPTED,
+        error: end.error,
         why: "interrupted",
       });
     }
     const step = await store.getStep(run.stepId);
-    if (step) {
+    // A step a person ended while the run was open (skipped it, say) keeps
+    // that end (BUG-031: a sweep turned a skip into a failure).
+    if (step?.status === "pending") {
       // Each runbook is touched once, after the sweep.
       await events.endStep(step, {
         status: "failed",
-        reason: "interrupted",
-        by: SYSTEM,
+        reason: end.reason,
+        by: end.by,
         at: now(),
         touch: false,
       });
-      touched.add(step.runbookId);
     }
+    touched.add(run.runbookId);
   }
   for (const runbookId of touched) await store.touchRunbook(runbookId);
   await store.persist();
-  return left.length;
 }
