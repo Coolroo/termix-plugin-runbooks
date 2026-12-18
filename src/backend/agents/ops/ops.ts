@@ -60,7 +60,7 @@ export function createAgentOps(
   const complete = createComplete(
     store,
     events,
-    { ...options, banSleep },
+    { ...options, banSleep, live },
     access,
     reads,
   );

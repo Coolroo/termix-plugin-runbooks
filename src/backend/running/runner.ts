@@ -22,6 +22,7 @@ import { INTERACTIVE_PTY, streamExec, type ExecClient } from "./stream-exec.js";
 import { createRedactor, redact, type SecretText } from "./redact.js";
 import { cleanTerminalText } from "../../shared/terminal-text.js";
 import { errorText, hasError, noErrorParts } from "./run-error.js";
+import { ownWork } from "../core/acting.js";
 import {
   secretLabel,
   stdinText,
@@ -234,44 +235,48 @@ export function createRunner(kit: PersonKit) {
             ? "check"
             : "secret";
     const by = options.by ?? ctx.currentActor() ?? SYSTEM;
-    await events.endStep(step, {
-      status: final,
-      reason,
-      by,
-      at,
-      run: () =>
-        store.updateRun(runId, {
-          ...patch,
-          stdout: kept(patch.stdout),
-          stderr: kept(patch.stderr),
-          pastedOutput: kept(patch.pastedOutput),
-          status: final,
-          finishedAt: at,
-          captured:
-            final === "done"
-              ? { ...judged.captured, ...(options.values ?? {}) }
-              : {},
-          checks: results,
-          error: errors ? redact(errors, hide) : null,
-          // Termix's words with secrets hidden; names as the step has them.
-          errorParts: hasError(parts)
-            ? {
-                ...parts,
-                message: redact(parts.message, hide),
-                secretNotStored: parts.secretNotStored && {
-                  ...parts.secretNotStored,
-                  why: redact(parts.secretNotStored.why, hide),
-                },
-              }
-            : null,
-          ...(usedNames.length || stored.length
-            ? { secrets: { used: usedNames, captured: stored } }
-            : {}),
-        }),
-      // A step replaced while its run was being written keeps "replaced".
-      keepReplaced: true,
-      touch: stored.length ? { secretsStoredAt: at } : {},
-    });
+    // As Runbooks itself (BUG-031): the person's rights for the work may
+    // have ended while the command ran.
+    await ownWork(() =>
+      events.endStep(step, {
+        status: final,
+        reason,
+        by,
+        at,
+        run: () =>
+          store.updateRun(runId, {
+            ...patch,
+            stdout: kept(patch.stdout),
+            stderr: kept(patch.stderr),
+            pastedOutput: kept(patch.pastedOutput),
+            status: final,
+            finishedAt: at,
+            captured:
+              final === "done"
+                ? { ...judged.captured, ...(options.values ?? {}) }
+                : {},
+            checks: results,
+            error: errors ? redact(errors, hide) : null,
+            // Termix's words with secrets hidden; names as the step has them.
+            errorParts: hasError(parts)
+              ? {
+                  ...parts,
+                  message: redact(parts.message, hide),
+                  secretNotStored: parts.secretNotStored && {
+                    ...parts.secretNotStored,
+                    why: redact(parts.secretNotStored.why, hide),
+                  },
+                }
+              : null,
+            ...(usedNames.length || stored.length
+              ? { secrets: { used: usedNames, captured: stored } }
+              : {}),
+          }),
+        // A step replaced while its run was being written keeps "replaced".
+        keepReplaced: true,
+        touch: stored.length ? { secretsStoredAt: at } : {},
+      }),
+    );
     return { final, stored: stored.map((secret) => secret.name) };
   }
 
@@ -329,6 +334,7 @@ export function createRunner(kit: PersonKit) {
     record.held = held;
     const raw = { stdout: "", stderr: "" };
     let connection: { client: ExecClient; dispose: () => void } | null = null;
+    let unfinished = false;
     try {
       let result: Awaited<ReturnType<typeof streamExec>["result"]>;
       try {
@@ -461,6 +467,8 @@ export function createRunner(kit: PersonKit) {
         },
       );
       const ok = outcome.final === "done";
+      // The run's end is written: an audit line refused now (the person's
+      // rights for the work ended, BUG-031) only goes to the log.
       await audit(
         req,
         "runbooks_step_run",
@@ -475,18 +483,41 @@ export function createRunner(kit: PersonKit) {
                 }`
         }${storedNote(outcome.stored)}`,
         ok,
+      ).catch((error: unknown) =>
+        ctx.log.error(
+          `run ${runId} ended, but its audit line could not be written`,
+          error instanceof Error ? error : undefined,
+        ),
       );
     } catch (error) {
-      // Most likely the database went away because Termix is stopping; the
-      // sweep on the next start finishes the run.
       ctx.log.error(
         `run ${runId} could not be finished`,
         error instanceof Error ? error : undefined,
       );
+      unfinished = true;
     } finally {
-      connection?.dispose();
+      try {
+        connection?.dispose();
+      } catch {
+        // Core closes the connection with the plugin anyway.
+      }
       live.remove(runId);
       release();
+    }
+    if (!unfinished) return;
+    // BUG-031: nothing else would write this run's end, so it would stay
+    // running. If the database went away because Termix is stopping, this
+    // fails too, and the sweep on the next start ends the run.
+    try {
+      await ownWork(async () => {
+        const run = await store.getRun(runId);
+        if (run) await live.closeLost([run]);
+      });
+    } catch (error) {
+      ctx.log.error(
+        `run ${runId} could not be ended as interrupted`,
+        error instanceof Error ? error : undefined,
+      );
     }
   }
 

@@ -227,6 +227,13 @@ export function streamExec(
     rejectResult(error);
   };
 
+  // From the request on (BUG-031): a channel or a terminal the server never
+  // opens times out too, and the command is closed if it opens later.
+  timer = setTimeout(() => {
+    timedOut = true;
+    closeChannel(true);
+    finish(null);
+  }, options.timeoutMs);
   try {
     const execOptions = options.pty ? { pty: options.pty } : {};
     client.exec(command, execOptions, (error, opened) => {
@@ -236,15 +243,10 @@ export function streamExec(
       }
       channel = opened;
       if (settled) {
-        // Stopped before the channel opened.
+        // Stopped or timed out before the channel opened.
         closeChannel(true);
         return;
       }
-      timer = setTimeout(() => {
-        timedOut = true;
-        closeChannel(true);
-        finish(null);
-      }, options.timeoutMs);
       opened.on("data", ((chunk: Buffer) => append("stdout", chunk)) as never);
       opened.stderr.on("data", (chunk: Buffer) => append("stderr", chunk));
       opened.on("close", ((code: number | null | undefined) =>

@@ -43,7 +43,7 @@ export function registerPersonRoutes(
   haw: Haw,
   platforms?: Platforms,
 ): void {
-  // One kit for every route: one inFlight set, one removeRetryAt map.
+  // One kit for every route: one removeRetryAt map.
   const kit = createPersonKit(
     ctx,
     store,

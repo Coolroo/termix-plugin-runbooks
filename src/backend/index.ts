@@ -25,6 +25,7 @@ import { LIST_STATE_SETTING, listStateProblem } from "../shared/folders.js";
 import { BAN_SLEEP_SETTING } from "./runbooks/no-sleep.js";
 import { createPlatforms } from "./events/platforms.js";
 import { caBundleProblem, HTTP_CA_SETTING } from "./events/trust.js";
+import { dropOwnContext, keepOwnContext } from "./core/acting.js";
 
 /** Requests a minute one address may make to the agent routes (core's limit). */
 const PUBLIC_RATE_LIMIT = 600;
@@ -61,9 +62,11 @@ export async function activate(ctx: PluginContext) {
       ...(list ? { [LIST_STATE_SETTING]: list } : {}),
     };
   });
+  // A run's end is written with no person's token (BUG-031).
+  keepOwnContext(ctx);
   // Runs a stopped Termix left running never finish: fail them first.
   await sweepInterrupted(store, events);
-  const live = createLiveRuns(store);
+  const live = createLiveRuns(store, events);
   active = live;
   // OpenBao Secrets is optional: without it, steps that use secrets are
   // refused and everything else works.
@@ -125,6 +128,7 @@ export async function deactivate() {
   // that could not be finished.
   const live = active;
   active = null;
+  dropOwnContext();
   if (!live) return;
   for (const run of live.all()) {
     run.interrupted = PLUGIN_STOPPED;

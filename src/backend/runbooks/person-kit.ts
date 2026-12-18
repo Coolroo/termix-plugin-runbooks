@@ -1,8 +1,9 @@
 /**
  * What every person route shares, made once in registerPersonRoutes: the
- * guards, the one set of steps being run (inFlight) and the one map of
- * secret deletes to retry (removeRetryAt), and the checks before a run.
- * Two of these would let a step run twice, so nothing else makes one.
+ * guards, the claims on steps being run (held by the live runs) and the one
+ * map of secret deletes to retry (removeRetryAt), and the checks before a
+ * run. Two of these would share the live runs' claims, but nothing else
+ * makes one.
  */
 
 import { createPlatforms, type Platforms } from "../events/platforms.js";
@@ -140,26 +141,24 @@ export function createPersonKit(
   ];
 
   /**
-   * Steps a run or a send is working on. Claimed before the step and its runs
-   * are read, so a second click waits for nothing and cannot pass the repeat
-   * guard while the first run is still being written. A Run keeps its claim
-   * until the command ends, after the route has answered.
+   * Claims a step a run or a send is working on, and returns the function
+   * that lets it go. Claimed before the step and its runs are read, so a
+   * second click waits for nothing and cannot pass the repeat guard while
+   * the first run is still being written. A Run keeps its claim until the
+   * command ends, after the route has answered. The claims live with the
+   * live runs, which tell a lost run by them (BUG-031).
    */
-  const inFlight = new Set<number>();
-
-  /** Claims a step and returns the function that lets it go. */
   function claim(stepId: number): () => void {
-    if (inFlight.has(stepId)) {
+    if (!live.hold(stepId)) {
       throw new InputError("this step is already running", 409, {
         code: "running",
       });
     }
-    inFlight.add(stepId);
     let released = false;
     return () => {
       if (released) return;
       released = true;
-      inFlight.delete(stepId);
+      live.letGo(stepId);
     };
   }
 

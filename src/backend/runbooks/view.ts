@@ -85,7 +85,8 @@ function ruleCache(store: Store): RuleCache {
 
 /**
  * A runbook with its steps and runs. With `live`, running runs carry the
- * output that has arrived so far. `budget` is the time its rules' patterns
+ * output that has arrived so far, and lost runs end first (BUG-031:
+ * live.closeLost). `budget` is the time its rules' patterns
  * may take, shared when a list reads many runbooks; a new one otherwise.
  *
  * Attempts come without their output (stdout and stderr null): a run may
@@ -103,6 +104,12 @@ export async function loadBundle(
 ): Promise<RunbookBundle | null> {
   const runbook = await store.getRunbook(runbookId);
   if (!runbook) return null;
+  let runRows = await store.listRuns({ runbookId });
+  // BUG-031: a run whose command is gone ends here, before its step and
+  // items are read, so the view shows it ended.
+  if (live && (await live.closeLost(runRows)).length > 0) {
+    runRows = await store.listRuns({ runbookId });
+  }
   const steps = await store.listSteps(runbookId);
   // Only a runbook with a wait or a retried item has attempts (phase 2).
   const attempts = steps.some((step) => step.sequence?.some(itemSchedule))
@@ -117,7 +124,7 @@ export async function loadBundle(
     if (full && at !== -1) attempts[at] = full;
   }
   const rows = withItems(
-    await store.listRuns({ runbookId }),
+    runRows,
     // Only a runbook with a sequence step has items (1.4.10).
     steps.some((step) => step.sequence)
       ? await store.listRunItems({ runbookId })
