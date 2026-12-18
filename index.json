@@ -4,7 +4,7 @@
   "name": "Coolroo Plugins",
   "apiVersion": 1,
   "publicKey": "ugy5pNjobUFpYKk3hLVBBeYiKvfEwYvVxUmjD2YbA+E=",
-  "updatedAt": "2026-12-17T23:01:35.000Z",
+  "updatedAt": "2026-12-18T08:45:33.000Z",
   "plugins": [
     {
       "id": "runbooks",
@@ -39,6 +39,32 @@
       "docs": "https://github.com/Coolroo/termix-plugin-runbooks/tree/main/docs",
       "versions": [],
       "gated": [
+        {
+          "version": "1.4.25",
+          "api": "2",
+          "url": "https://github.com/Coolroo/termix-plugin-runbooks/releases/download/v1.4.25/runbooks-1.4.25.tmxplug",
+          "sha256": "c058a9bb59d948e393ab27f9a6d86587352130d664fc9c55452b1203114bff77",
+          "signature": "rgL9zOZ35yU7TaKI6DJ6Q90hr6tAn52kxLg/H7ixiY9i8KmZJEZeesxqX2nEQiOd9dlzB1fPnQ0n1Dq34MpACA==",
+          "size": 1388983,
+          "capabilities": [
+            "db:own",
+            "network:serve",
+            "ui:surface",
+            "hosts:read",
+            "ssh:connect",
+            "credentials:use",
+            "network:outbound",
+            "network:probe",
+            "secrets:own"
+          ],
+          "engine": {
+            "api": "^2.9",
+            "termix": ">=26.12.0"
+          },
+          "releaseNotesUrl": "https://github.com/Coolroo/termix-plugin-runbooks/releases/tag/v1.4.25",
+          "notes": "### Fixed\n\n- **A run no longer stays \"running\" for ever after its command is gone** (termix BUG-031; runbook 314, 2026-12-18). Under plugin API 2, a Run keeps the person's rights for 10 minutes from the press. A step with a time limit of 10 minutes (600000 ms) ends after them, so its end could not be written: the run stayed running, Stop said \"This step is not running\", `amend` refused the step (409 `running`) and later agent steps got 409 `order`, until Termix restarted. Seen on an interactive step that waited for input at a `read` prompt. Now:\n  - A Run writes its end as Runbooks itself, with no person's rights: it ends at its time limit, also after 10 minutes. Only its audit line needs the person, and goes to the log when Termix refuses it.\n  - A run stored as running whose command is gone (lost) ends, failed: **Stop** ends it as `stopped by <user>`, and a read of its runbook, an agent's `amend` or step-done ends it as interrupted. Its error says its command was no longer running.\n  - A Run whose end could not be written for another reason ends the same way at once.\n  - The time limit counts from the request: a command whose channel or terminal the server never opens times out too.\n- **A step a person skipped while its run was open stays skipped** when Termix restarts. The sweep at start failed it, with a `step-failed` event; now it ends only the run.",
+          "publishedAt": "2026-12-18T08:45:33Z"
+        },
         {
           "version": "1.4.24",
           "api": "2",
