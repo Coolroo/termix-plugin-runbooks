@@ -29,6 +29,7 @@ import { commandHash } from "../values/values.js";
 import { stepLabel } from "../../shared/steps.js";
 import { HAW_MAX_WAIT_SECONDS, passing, restarting, type Haw } from "./haw.js";
 import { keepActing } from "../core/acting.js";
+import { CUT_OFF } from "../running/live.js";
 
 /** A wait's words while HAW is away: not "Install HAW" (BUG-016). */
 const HAW_AWAY = "HAW VM Manager did not answer; it may be restarting";
@@ -160,6 +161,7 @@ export function createVmRunner(kit: PersonKit, haw: Haw) {
     const ref = vmRef(step);
     let vm: Vm | VmDetail | null = null;
     let outcome = "";
+    let unfinished = false;
     try {
       say(`${PRESENT[spec.action]} ${spec.name}…`);
       const target = spec.waitFor;
@@ -274,16 +276,28 @@ export function createVmRunner(kit: PersonKit, haw: Haw) {
           message,
         );
       } catch (inner) {
-        // Most likely the database went away because Termix is stopping;
-        // the sweep on the next start finishes the run.
         kit.ctx.log.error(
           `run ${runId} could not be finished`,
           inner instanceof Error ? inner : undefined,
         );
+        unfinished = true;
       }
     } finally {
       live.remove(runId);
       release();
+    }
+    if (!unfinished) return;
+    // BUG-032: a wait past the person's rights may not write its end, and
+    // nothing else would. A run that did end stays as it is. If the
+    // database went away because Termix is stopping, this fails too, and
+    // the sweep on the next start ends the run.
+    try {
+      await live.closeUnfinished(runId, CUT_OFF);
+    } catch (error) {
+      kit.ctx.log.error(
+        `run ${runId} could not be ended as interrupted`,
+        error instanceof Error ? error : undefined,
+      );
     }
   }
 

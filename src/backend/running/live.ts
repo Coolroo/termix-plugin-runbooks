@@ -11,6 +11,7 @@ import type { StreamName } from "./stream-exec.js";
 import { SYSTEM, type Events, type FailReason } from "../agents/events.js";
 import type { Run, RunInput } from "../../shared/api.js";
 import { noErrorParts } from "./run-error.js";
+import { ownWork } from "../core/acting.js";
 
 const FLUSH_MS = 2000;
 export const INTERRUPTED = "interrupted: Termix restarted while it ran";
@@ -21,6 +22,13 @@ export const PLUGIN_STOPPED = "interrupted: Runbooks was stopped while it ran";
  */
 export const LOST =
   "interrupted: its command was no longer running, and its end was never written";
+/**
+ * BUG-032: a sequence or a VM step that could not go on or write its end.
+ * Most likely the person's rights for the work ended (plugin API 2: 10
+ * minutes from the press), as a wait of 15 minutes did in runbook 308.
+ */
+export const CUT_OFF =
+  "interrupted: Runbooks could not go on with this run or write its end; a run keeps the rights of the person who started it for 10 minutes only";
 
 export interface LiveRun {
   runId: number;
@@ -135,6 +143,39 @@ export function createLiveRuns(
   }
 
   const isLost = (run: RunRow) => isLostNow(run) && !closing.has(run.id);
+
+  /**
+   * Ends the runs of `list` that are lost (BUG-031): stored as running,
+   * with no command in this process and no Run starting on their step.
+   * They fail as interrupted with `end.error` (LOST when not given), or as
+   * stopped by `end.by`, and so do their steps. Returns the runs it ended.
+   */
+  async function closeLost(
+    list: RunRow[],
+    end?: { by?: string; error?: string },
+  ): Promise<RunRow[]> {
+    if (!events) return [];
+    const lost = list.filter(isLost);
+    if (lost.length === 0) return [];
+    for (const run of lost) closing.add(run.id);
+    try {
+      // Read again: another request may have ended one meanwhile.
+      const still: RunRow[] = [];
+      for (const run of lost) {
+        const fresh = await store.getRun(run.id);
+        if (fresh && isLostNow(fresh)) still.push(fresh);
+      }
+      const error = end?.error ?? LOST;
+      await failRuns(store, events, still, {
+        error: end?.by ? `stopped by ${end.by}; ${error}` : error,
+        reason: end?.by ? "stopped" : "interrupted",
+        by: end?.by ?? SYSTEM,
+      });
+      return still;
+    } finally {
+      for (const run of lost) closing.delete(run.id);
+    }
+  }
 
   function flush(entry: Entry): Promise<void> {
     if (entry.timer) {
@@ -327,33 +368,29 @@ export function createLiveRuns(
       held.delete(stepId);
     },
 
+    closeLost,
+
     /**
-     * Ends the runs of `list` that are lost (BUG-031): stored as running,
-     * with no command in this process and no Run starting on their step.
-     * They fail as interrupted, or as stopped by `stop.by`, and so do
-     * their steps. Returns the runs it ended.
+     * Ends a run whose runner could not write its end (BUG-031, BUG-032),
+     * as Runbooks itself: nothing else would, so it would stay running.
+     * Call it after the run's entry is removed and its step let go.
      */
-    async closeLost(list: RunRow[], stop?: { by: string }): Promise<RunRow[]> {
-      if (!events) return [];
-      const lost = list.filter(isLost);
-      if (lost.length === 0) return [];
-      for (const run of lost) closing.add(run.id);
-      try {
-        // Read again: another request may have ended one meanwhile.
-        const still: RunRow[] = [];
-        for (const run of lost) {
-          const fresh = await store.getRun(run.id);
-          if (fresh && isLostNow(fresh)) still.push(fresh);
-        }
-        await failRuns(store, events, still, {
-          error: stop ? `stopped by ${stop.by}; ${LOST}` : LOST,
-          reason: stop ? "stopped" : "interrupted",
-          by: stop?.by ?? SYSTEM,
-        });
-        return still;
-      } finally {
-        for (const run of lost) closing.delete(run.id);
-      }
+    async closeUnfinished(runId: number, error = LOST): Promise<void> {
+      await ownWork(async () => {
+        const run = await store.getRun(runId);
+        if (run) await closeLost([run], { error });
+      });
+    },
+
+    /**
+     * The periodic sweep (BUG-032): ends every lost run, as Runbooks
+     * itself, so a run whose runner went away without a word ends even
+     * when nobody reads its runbook. Returns the runs it ended.
+     */
+    sweepLost(): Promise<RunRow[]> {
+      return ownWork(async () =>
+        closeLost(await store.listRuns({ status: "running" })),
+      );
     },
 
     /** The views' form of runs: live output in place of the stored part. */

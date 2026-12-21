@@ -509,10 +509,7 @@ export function createRunner(kit: PersonKit) {
     // running. If the database went away because Termix is stopping, this
     // fails too, and the sweep on the next start ends the run.
     try {
-      await ownWork(async () => {
-        const run = await store.getRun(runId);
-        if (run) await live.closeLost([run]);
-      });
+      await live.closeUnfinished(runId);
     } catch (error) {
       ctx.log.error(
         `run ${runId} could not be ended as interrupted`,

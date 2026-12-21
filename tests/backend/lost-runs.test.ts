@@ -2,6 +2,10 @@
  * BUG-031: a run stored as running whose command is gone. It stayed
  * running for ever: Stop said the step was not running, and amend and
  * later agent steps were refused.
+ *
+ * BUG-032: the same for a sequence. A wait of 15 minutes (runbook 308)
+ * could not write its next attempt once the person's rights for it ended,
+ * and its runner went away without ending the run.
  */
 
 import { AsyncLocalStorage } from "node:async_hooks";
@@ -11,11 +15,13 @@ import {
   type ExecChannel,
   type ExecClient,
 } from "../../src/backend/running/stream-exec";
-import { INTERRUPTED, LOST } from "../../src/backend/running/live";
+import { CUT_OFF, INTERRUPTED, LOST } from "../../src/backend/running/live";
 import {
+  execResult,
   FakeChannel,
   runStep,
   setupRunbook,
+  shownRun,
   useTestServer,
   view,
   waitForRun,
@@ -216,6 +222,214 @@ describe("a lost run", () => {
       { outcome: "done", note: "checked", output: "ok" },
     );
     expect(reply.status).toBe(200);
+  });
+});
+
+/** A wait for "healthy" in the output, every 30 s, within 15 minutes. */
+const waitStep = (extra: Record<string, unknown> = {}) => ({
+  title: "Wait",
+  hostId: 1,
+  sequence: [
+    {
+      type: "wait",
+      command: "status",
+      checks: [{ type: "contains", text: "healthy" }],
+      within: 900,
+      every: 30,
+      ...extra,
+    },
+  ],
+});
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+
+/** Reads the run until `ok`, moving the fake clock `stepMs` between reads. */
+async function runUntil(
+  s: TestServer,
+  runbookId: number,
+  runId: number,
+  ok: (run: Any) => boolean,
+  stepMs: number,
+): Promise<Any> {
+  for (let round = 0; round < 500; round++) {
+    const run = await shownRun(s, runbookId, runId);
+    if (ok(run)) return run;
+    await vi.advanceTimersByTimeAsync(stepMs);
+  }
+  throw new Error("never got there");
+}
+
+const fakeTimers = () =>
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+
+describe("a wait item (BUG-032)", () => {
+  it("ends its run when its rights end before its time limit, and amend then works", async () => {
+    const { s, token, runbook } = await setup([waitStep()]);
+    s.setExec(async () => execResult("starting\n"));
+    const grant = expiringRights(s);
+    const stepId = runbook.steps[0].id;
+    fakeTimers();
+    const started = await runStep(s, runbook.id, stepId, {}, "run", {
+      wait: false,
+    });
+    expect(started.status).toBe(200);
+    await runUntil(
+      s,
+      runbook.id,
+      started.body.id,
+      (run) =>
+        run.items[0].attempts.length === 1 &&
+        run.items[0].nextAttemptAt !== null,
+      0,
+    );
+    // Ten minutes pass: the next attempt cannot be written.
+    grant.ended = true;
+    await vi.advanceTimersByTimeAsync(30_000);
+    // Ended in the store with nobody reading the runbook (a read ends a
+    // lost run too, since BUG-031).
+    expect(
+      s.db.sqlite
+        .prepare("SELECT status, error FROM p_runbooks_runs WHERE id = ?")
+        .get(started.body.id),
+    ).toEqual({ status: "failed", error: CUT_OFF });
+    const run = await shownRun(s, runbook.id, started.body.id);
+    expect(run).toMatchObject({
+      status: "failed",
+      running: false,
+      error: CUT_OFF,
+    });
+    expect(run.items[0]).toMatchObject({
+      status: "failed",
+      error: CUT_OFF,
+      nextAttemptAt: null,
+    });
+    expect((await view(s, runbook.id)).steps[0].status).toBe("failed");
+    expect(stepFailedEvents(s, stepId)).toMatchObject([
+      { reason: "interrupted", created_by: "termix" },
+    ]);
+    // The store and the live runs agree: nothing runs, nothing holds it.
+    const stop = await s.person("POST", `/steps/${stepId}/stop`);
+    expect(stop.status).toBe(409);
+    expect(stop.body.code).toBe("not-running");
+    const reply = await s.agent("POST", `/steps/${stepId}/amend`, token, {
+      kind: "replace",
+      reason: "the wait was cut off",
+      step: waitStep({ within: 300 }),
+    });
+    expect(reply.status).toBe(200);
+  });
+
+  it("ends its run when its time limit passes", async () => {
+    const { s, token, runbook } = await setup([waitStep({ within: 90 })]);
+    s.setExec(async () => execResult("starting\n"));
+    const stepId = runbook.steps[0].id;
+    fakeTimers();
+    const started = await runStep(s, runbook.id, stepId, {}, "run", {
+      wait: false,
+    });
+    const run = await runUntil(
+      s,
+      runbook.id,
+      started.body.id,
+      (shown) => shown.status !== "running",
+      1000,
+    );
+    // Attempts at 0, 30 and 60 s; the next would start at the limit.
+    expect(run).toMatchObject({ status: "failed", running: false });
+    expect(run.items[0]).toMatchObject({
+      status: "failed",
+      error: "the checks did not pass within 1 min 30 s (3 attempts)",
+      nextAttemptAt: null,
+    });
+    expect(
+      Date.parse(run.items[0].finishedAt) - Date.parse(run.items[0].startedAt),
+    ).toBeLessThanOrEqual(90_000);
+    const reply = await s.agent("POST", `/steps/${stepId}/amend`, token, {
+      kind: "replace",
+      reason: "it never got healthy",
+      step: waitStep(),
+    });
+    expect(reply.status).toBe(200);
+  });
+
+  it("ends on Stop when its runner is gone, with the item that ran", async () => {
+    const { s, runbook } = await setup([waitStep()]);
+    const stepId = runbook.steps[0].id;
+    const runId = insertLostRun(s, runbook.id, stepId);
+    s.db.sqlite
+      .prepare(
+        `INSERT INTO p_runbooks_run_items (run_id, step_id, runbook_id, position, type, command, on_fail, status, started_at, truncated, timed_out, captured, max_attempts)
+         VALUES (?, ?, ?, 1, 'wait', 'status', 'stop', 'running', ?, 0, 0, '{}', 500)`,
+      )
+      .run(runId, stepId, runbook.id, new Date().toISOString());
+    const stopped = await s.person("POST", `/steps/${stepId}/stop`);
+    expect(stopped.status).toBe(200);
+    expect(stopped.body).toMatchObject({
+      id: runId,
+      status: "failed",
+      running: false,
+      error: `stopped by alice; ${LOST}`,
+    });
+    expect(stopped.body.items[0]).toMatchObject({
+      status: "failed",
+      error: `stopped by alice; ${LOST}`,
+    });
+    expect(stepFailedEvents(s, stepId)).toMatchObject([
+      { reason: "stopped", created_by: "alice" },
+    ]);
+  });
+});
+
+describe("the periodic sweep (BUG-032)", () => {
+  it("runs every minute and ends a lost run with nobody reading its runbook", async () => {
+    const { s, runbook } = await setup([
+      { title: "Ask", hostId: 1, command: "read n", interactive: true },
+    ]);
+    expect(
+      s.mock.scheduled.some(
+        (job) => job.kind === "every" && job.ms === 60_000 && !job.stopped,
+      ),
+    ).toBe(true);
+    const stepId = runbook.steps[0].id;
+    const runId = insertLostRun(s, runbook.id, stepId);
+    await s.mock.runScheduled();
+    const row = s.db.sqlite
+      .prepare("SELECT status, error FROM p_runbooks_runs WHERE id = ?")
+      .get(runId) as { status: string; error: string };
+    expect(row).toEqual({ status: "failed", error: LOST });
+    expect(stepFailedEvents(s, stepId)).toMatchObject([
+      { reason: "interrupted", created_by: "termix" },
+    ]);
+    await s.mock.runScheduled();
+    expect(stepFailedEvents(s, stepId)).toHaveLength(1);
+  });
+
+  it("leaves a run that runs now alone", async () => {
+    const { s, runbook } = await setup([
+      { title: "Tail", hostId: 1, command: "tail -f log" },
+    ]);
+    let channel: FakeChannel | null = null;
+    s.setChannel((opened) => (channel = opened));
+    const started = await runStep(
+      s,
+      runbook.id,
+      runbook.steps[0].id,
+      {},
+      "run",
+      {
+        wait: false,
+      },
+    );
+    await vi.waitFor(() => expect(channel).not.toBeNull());
+    await s.mock.runScheduled();
+    expect((await shownRun(s, runbook.id, started.body.id)).status).toBe(
+      "running",
+    );
+    channel!.exit(0);
+    expect((await waitForRun(s, runbook.id, started.body.id)).status).toBe(
+      "done",
+    );
   });
 });
 

@@ -62,7 +62,10 @@
     }
   ],
   "sandbox": {
-    "schedules": [{ "id": "notify", "every": 30000 }],
+    "schedules": [
+      { "id": "notify", "every": 30000 },
+      { "id": "lost-runs", "every": 60000 }
+    ],
     "registry": ["runbooks.secretsStoreKey", "runbooks.hawVmsKey"]
   },
   "contributes": {

@@ -76,7 +76,8 @@ import {
   type ProbeOutcome,
 } from "../events/probes.js";
 import { readPlatform } from "../events/readers.js";
-import { keepActing } from "../core/acting.js";
+import { keepActing, ownWork } from "../core/acting.js";
+import { CUT_OFF } from "./live.js";
 import { HTTP_CA_SETTING, trustedCas } from "../events/trust.js";
 import { filledEventProblem } from "../runbooks/event-parse.js";
 import { BAN_SLEEP_SETTING, itemFilledSleep } from "../runbooks/no-sleep.js";
@@ -400,6 +401,7 @@ export function createSequenceRunner(kit: PersonKit) {
     const typed: SecretText[] = [];
     const slow: string[] = [];
     let failure: { position: number; end: ItemEnd } | null = null;
+    let unfinished = false;
     try {
       // What the run keeps of output, across its items (M2).
       const output = new OutputBudget();
@@ -481,17 +483,33 @@ export function createSequenceRunner(kit: PersonKit) {
           break;
         }
       }
-      await finish(runId, step, target, failure, slow);
+      // As Runbooks itself (BUG-032): the person's rights for the work may
+      // have ended while the items ran.
+      await ownWork(() => finish(runId, step, target, failure, slow));
     } catch (error) {
-      // Most likely the database went away because Termix is stopping; the
-      // sweep on the next start finishes the run.
       ctx.log.error(
         `run ${runId} could not be finished`,
         error instanceof Error ? error : undefined,
       );
+      unfinished = true;
     } finally {
       live.remove(runId);
       state.release();
+    }
+    if (!unfinished) return;
+    // BUG-032: an item or the end could not be written, most likely because
+    // the person's rights for the work ended (a wait of 15 minutes in
+    // runbook 308). Nothing else would end this run, so it would stay
+    // running with nothing behind it. If the database went away because
+    // Termix is stopping, this fails too, and the sweep on the next start
+    // ends the run.
+    try {
+      await live.closeUnfinished(runId, CUT_OFF);
+    } catch (error) {
+      ctx.log.error(
+        `run ${runId} could not be ended as interrupted`,
+        error instanceof Error ? error : undefined,
+      );
     }
   }
 

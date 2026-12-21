@@ -29,6 +29,9 @@ import { dropOwnContext, keepOwnContext } from "./core/acting.js";
 
 /** Requests a minute one address may make to the agent routes (core's limit). */
 const PUBLIC_RATE_LIMIT = 600;
+/** How often lost runs are ended (BUG-032); in the manifest's schedules. */
+const LOST_RUNS_MS = 60_000;
+const LOST_RUNS_JOB = "lost-runs";
 
 let active: LiveRuns | null = null;
 let activeNotifier: Notifier | null = null;
@@ -68,6 +71,16 @@ export async function activate(ctx: PluginContext) {
   await sweepInterrupted(store, events);
   const live = createLiveRuns(store, events);
   active = live;
+  // BUG-032: a run whose runner went away without writing its end stayed
+  // running until the next start, unless someone read its runbook. Core
+  // clears the timer on stop.
+  ctx.schedule.every(
+    LOST_RUNS_MS,
+    async () => {
+      await live.sweepLost();
+    },
+    { id: LOST_RUNS_JOB },
+  );
   // OpenBao Secrets is optional: without it, steps that use secrets are
   // refused and everything else works.
   const secrets = await createSecrets(ctx);
