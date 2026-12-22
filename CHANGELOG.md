@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.4.26
+
+### Fixed
+
+- **A sequence's run no longer stays "running" after its items stop** (termix BUG-032; runbook 308, 2026-12-18). A sequence goes on with the rights of the person who pressed Run, and Termix ends them 10 minutes after the press. A wait of 15 minutes (every 30 s) could then not write its next attempt: its runner wrote only a log line and went away, and the stored run stayed running. Stop said "This step is not running" and an agent's `amend` got 409 `running`, until Termix restarted. 1.4.25 (BUG-031) fixed this for a plain Run only. Now:
+  - A sequence writes its end as Runbooks itself, as a Run does.
+  - A sequence or a VM step that cannot go on or write its end ends at once, failed as interrupted, with its item that ran and a `step-failed` event. Its error says the run keeps the person's rights for 10 minutes only.
+  - A sweep every minute ends each run that is stored as running with nothing in the plugin behind it, also when nobody reads its runbook. Stop, a read, `amend` and step-done end such a run as before.
+- The manifest lists the sweep's schedule (`lost-runs`, every 60 s).
+
 ## 1.4.25
 
 ### Fixed
