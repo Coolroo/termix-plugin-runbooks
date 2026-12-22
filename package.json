@@ -45,6 +45,9 @@
     "typescript": "~6.0.3",
     "vitest": "^4.1.11"
   },
+  "overrides": {
+    "glob": "^14.0.2"
+  },
   "peerDependencies": {
     "@termix-ssh/plugin-sdk": "2.13.1",
     "drizzle-orm": "^0.45.2",
