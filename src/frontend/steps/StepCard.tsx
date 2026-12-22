@@ -147,7 +147,6 @@ export function StepCard({
   // show only once the person armed it.
   const recovery = Boolean(step.recovery);
   const look = recovery ? recoveryLook(step) : null;
-  const [recoveryOpen, setRecoveryOpen] = useState(false);
   const canAct = runbookOpen && (!recovery || armed || look === "ran");
   // Done on a step with checks needs the output they read (1.4.1).
   const pasteFirst =
@@ -319,21 +318,11 @@ export function StepCard({
     </div>
   );
 
-  // A recovery step is one line in its box until the person opens it, and
-  // opens only while it may be used.
-  if (
-    recovery &&
-    look !== null &&
-    look !== "ran" &&
-    (look !== "ready" || (!recoveryOpen && !armed))
-  ) {
+  // A recovery step that may not be used now is one line in its box.
+  if (recovery && (look === "hidden" || look === "not-needed")) {
     return (
       <RecoveryBox step={step} look={look}>
-        <RecoveryFolded
-          step={step}
-          look={look}
-          onOpen={look === "ready" ? () => setRecoveryOpen(true) : null}
-        />
+        <RecoveryFolded step={step} look={look} />
       </RecoveryBox>
     );
   }
@@ -395,7 +384,6 @@ export function StepCard({
           canArm={runbookOpen}
           onArm={() => actions.armRecovery(step)}
           onDisarm={() => actions.disarmRecovery(step)}
-          onFold={() => setRecoveryOpen(false)}
         />
       )}
       {header}

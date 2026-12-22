@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.4.28
+
+### Changed
+
+- **Arm alone runs a recovery step, and Arm is in the box, under the reason** (termix T-054; the owner, 2026-12-19, after the live test of 1.4.24). In 1.4.24 the person pressed **Show** at the far right of the box, then **Arm…**, then the step's own **Run** with a second confirm. Now a recovery step that may be used shows the step at once, and **Arm** sits right under its reason. Arm asks one question, with the reason, the rule and, for a command, the host and the exact command; its confirm does the step:
+  - **Arm and run…** runs a command or a sequence on a host that Run may start, with no second confirm;
+  - **Arm and mark done…** marks a step with no command done;
+  - **Arm…** on any other step (terminal only, outside Termix, a VM action, a decision, settings, a secret) shows its controls after the question, since they need something from the person first. **Disarm** hides them again.
+- **Show and Fold are gone.** A recovery step that waits on its rule, or is not needed, is still one line in its striped box, with no Arm. The stripes, the **Recovery** heading, never Next, Not needed and the server's 409 `recovery` stay as in 1.4.24.
+- The agent help (MCP and docs/agent-api.md) and docs/index.md say how Arm works now, and ask agents for a reason the person can judge in one line.
+
 ## 1.4.27
 
 ### Fixed

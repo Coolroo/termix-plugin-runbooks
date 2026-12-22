@@ -155,7 +155,7 @@ Without the OpenBao Secrets plugin, or while it is not connected, the step says 
 
 ### Recovery steps
 
-A recovery step is a way back: it undoes a change when something went wrong. It has a box with a black and red striped outline and a **Recovery** heading, and it is never the next step: Next, the bar and the progress pass over it. It stays folded. While it waits on an earlier step, it says when it shows ("only if step 6 failed"); when it is not needed, it says why (also "step 6 failed, but step 6a fixed it"). When it can be used, press **Show**, read when to use it, and press **Arm…**: a question shows the reason. Only then does it show its buttons, and Run still asks as usual. **Disarm** hides them again. Runbooks refuses a start of a recovery step that was not armed.
+A recovery step is a way back: it undoes a change when something went wrong. It has a box with a black and red striped outline and a **Recovery** heading, and it is never the next step: Next, the bar and the progress pass over it. While it waits on an earlier step, it is one line that says when it can be used ("only if step 6 failed"); when it is not needed, it says why (also "step 6 failed, but step 6a fixed it"). When it can be used, the box shows the step, and **Arm** is right under the reason. Arm asks first, with the reason, and its confirm does the step: **Arm and run…** runs its command, **Arm and mark done…** marks a step with no command done. A step that needs more from you (pasted output, a VM, a choice, settings, a secret, a terminal) shows its controls after **Arm…**, and **Disarm** hides them again. Runbooks refuses a start of a recovery step that was not armed.
 
 ### Amended steps
 
