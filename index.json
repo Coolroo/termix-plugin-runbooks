@@ -4,7 +4,7 @@
   "name": "Coolroo Plugins",
   "apiVersion": 1,
   "publicKey": "ugy5pNjobUFpYKk3hLVBBeYiKvfEwYvVxUmjD2YbA+E=",
-  "updatedAt": "2026-12-18T08:45:33.000Z",
+  "updatedAt": "2026-12-22T06:18:32.000Z",
   "plugins": [
     {
       "id": "runbooks",
@@ -39,6 +39,32 @@
       "docs": "https://github.com/Coolroo/termix-plugin-runbooks/tree/main/docs",
       "versions": [],
       "gated": [
+        {
+          "version": "1.4.26",
+          "api": "2",
+          "url": "https://github.com/Coolroo/termix-plugin-runbooks/releases/download/v1.4.26/runbooks-1.4.26.tmxplug",
+          "sha256": "f1950bea4918de8254ff406255ef267622c2a6b0294cf8c74acb162e496d606b",
+          "signature": "l8ejb+XHkiKnpoEMNWgk/hx3iJtvMMZ6S7e7nFrwMq35CzmgGc1pTWROuEKShoRIlBoaAqT7PPePexdPdXkgCg==",
+          "size": 1390728,
+          "capabilities": [
+            "db:own",
+            "network:serve",
+            "ui:surface",
+            "hosts:read",
+            "ssh:connect",
+            "credentials:use",
+            "network:outbound",
+            "network:probe",
+            "secrets:own"
+          ],
+          "engine": {
+            "api": "^2.9",
+            "termix": ">=26.12.0"
+          },
+          "releaseNotesUrl": "https://github.com/Coolroo/termix-plugin-runbooks/releases/tag/v1.4.26",
+          "notes": "### Fixed\n\n- **A sequence's run no longer stays \"running\" after its items stop** (termix BUG-032; runbook 308, 2026-12-18). A sequence goes on with the rights of the person who pressed Run, and Termix ends them 10 minutes after the press. A wait of 15 minutes (every 30 s) could then not write its next attempt: its runner wrote only a log line and went away, and the stored run stayed running. Stop said \"This step is not running\" and an agent's `amend` got 409 `running`, until Termix restarted. 1.4.25 (BUG-031) fixed this for a plain Run only. Now:\n  - A sequence writes its end as Runbooks itself, as a Run does.\n  - A sequence or a VM step that cannot go on or write its end ends at once, failed as interrupted, with its item that ran and a `step-failed` event. Its error says the run keeps the person's rights for 10 minutes only.\n  - A sweep every minute ends each run that is stored as running with nothing in the plugin behind it, also when nobody reads its runbook. Stop, a read, `amend` and step-done end such a run as before.\n- The manifest lists the sweep's schedule (`lost-runs`, every 60 s).",
+          "publishedAt": "2026-12-22T06:18:32Z"
+        },
         {
           "version": "1.4.25",
           "api": "2",
