@@ -376,17 +376,20 @@ export function StepCard({
 
   const content = (
     <>
-      {recovery && look === "ready" && (
-        <RecoveryBanner
-          step={step}
-          armed={armed}
-          busy={busy}
-          canArm={runbookOpen}
-          onArm={() => actions.armRecovery(step)}
-          onDisarm={() => actions.disarmRecovery(step)}
-        />
-      )}
       {header}
+      {recovery && look === "ready" && (
+        // 1.4.28: under the title, in the content, with Arm under the reason.
+        <div className="mt-2">
+          <RecoveryBanner
+            step={step}
+            armed={armed}
+            busy={busy}
+            canArm={runbookOpen}
+            onArm={() => actions.armRecovery(step)}
+            onDisarm={() => actions.disarmRecovery(step)}
+          />
+        </div>
+      )}
       {replacedLine}
       {notNeededLine}
       {onlyIfLine}
