@@ -38,7 +38,7 @@ import type {
   VmPressed,
 } from "../api-types";
 import { vmButtonKey } from "../vms/VmStepBody";
-import { armDetails } from "../steps/RecoveryFrame";
+import { armDetails, recoveryAction } from "../steps/RecoveryFrame";
 import { consoleOpener, vmDetails } from "../vms/vm-prompts";
 import {
   coreSettings,
@@ -410,18 +410,58 @@ export function useStepActions(
 
     send,
 
-    // 1.4.24: Arm asks with the step's reason; only then its buttons show,
-    // and a start sends confirmRecovery (use-runbook's sendAsking).
+    // 1.4.24: Arm asks with the step's reason. 1.4.28 (T-054): its confirm
+    // runs a step with one action (Run, or Done for a step with no
+    // command) with confirmRecovery, in place of Run's own confirm; any
+    // other step is armed and shows its controls, whose starts send
+    // confirmRecovery (use-runbook's sendAsking).
     armRecovery: (step) =>
-      void (async () => {
+      void withBusy(async () => {
+        const action = recoveryAction(step);
         const ok = await confirm({
           title: t("recovery.armTitle", { label: stepLabel(step) }),
-          description: armDetails(t, step),
-          confirmLabel: t("recovery.armConfirm"),
+          description: armDetails(t, step, runDetails(t, step)),
+          confirmLabel: t(
+            action === "run"
+              ? "recovery.armRunConfirm"
+              : action === "done"
+                ? "recovery.armDoneConfirm"
+                : "recovery.armConfirm",
+          ),
           destructive: true,
         });
-        if (ok) kit.setArmedStep(step.id, true);
-      })(),
+        if (!ok) return;
+        const armed = { confirmRecovery: true };
+        if (action === "run") {
+          const run = await attempt("run", step, armed);
+          if (run) {
+            if (run.running || run.status === "running") {
+              watched.current.add(run.id);
+            } else if (run.status === "done") toast.success(t("run.ok"));
+            else toast.error(t("run.notOk"));
+          }
+          await load();
+        } else if (action === "done") {
+          const data = await sendAsking(
+            async (flags) =>
+              (
+                await api.post<Runbook>(`/steps/${step.id}/manual`, {
+                  outcome: "done",
+                  note: step.ownerNote,
+                  ...armed,
+                  ...flags,
+                })
+              ).data,
+            {
+              question: (conflict) =>
+                conflict.code === "not-needed" ? askNotNeeded(conflict) : null,
+            },
+          );
+          if (data) setRunbook(data);
+        } else {
+          kit.setArmedStep(step.id, true);
+        }
+      }),
 
     disarmRecovery: (step) => kit.setArmedStep(step.id, false),
 

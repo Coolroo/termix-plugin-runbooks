@@ -1,10 +1,11 @@
 /**
  * Recovery steps on the page (1.4.24): a way back is its own box, with a
- * black and red striped outline, never the next step. It shows folded:
- * one line with its state, and its reason. While its when rule waits or
- * does not hold, the line says so and the box does not open. While it may
- * be used, the person opens it, presses Arm, answers a question with its
- * reason, and only then gets its buttons; a start from an unarmed box is
+ * black and red striped outline, never the next step. While its when rule
+ * waits or does not hold, it is one line that says so. While it may be
+ * used, the box shows the step with Arm under its reason (1.4.28, T-054:
+ * no Show, no button at the far edge). Arm asks with the reason; for a
+ * step with one action, its confirm runs the step or marks it done, and
+ * any other step then shows its controls. A start without the question is
  * refused by the server (409 recovery). Once it ran, it is a step card in
  * the striped box.
  */
@@ -104,28 +105,58 @@ export function RecoveryHeading({ armed = false }: { armed?: boolean }) {
 }
 
 /**
- * A folded recovery step: its heading, number and title, and one line on
- * its state. `onOpen` is there only while it may be used.
+ * What Arm does on its own (1.4.28, T-054): `run` runs the step (a command
+ * or a sequence on a host that Run may start), `done` marks a step with no
+ * command done. Any other step needs something from its body first (the
+ * terminal, pasted output, a VM state, a choice, values, a secret): Arm
+ * then shows its controls (null).
+ */
+export type RecoveryAction = "run" | "done" | null;
+
+export function recoveryAction(
+  step: Pick<
+    Step,
+    | "owner"
+    | "hostId"
+    | "command"
+    | "sequence"
+    | "runIn"
+    | "where"
+    | "decision"
+    | "vm"
+    | "settings"
+    | "generate"
+    | "ask"
+  >,
+): RecoveryAction {
+  if (step.owner === "agent") return null;
+  if (step.decision || step.vm || step.settings || step.generate || step.ask) {
+    return null;
+  }
+  if (step.hostId !== null && (step.command !== null || step.sequence)) {
+    return step.runIn === "terminal" ? null : "run";
+  }
+  if (step.command === null && !step.sequence && !step.where) return "done";
+  return null;
+}
+
+/**
+ * A recovery step that may not be used now: its heading, number and
+ * title, and one line on why (its rule waits, or it is not needed).
  */
 export function RecoveryFolded({
   step,
   look,
-  onOpen,
 }: {
   step: Step;
-  look: Exclude<RecoveryLook, "ran">;
-  onOpen: (() => void) | null;
+  look: "hidden" | "not-needed";
 }) {
   const { t } = useTranslation();
   const condition = step.condition;
   const line =
     look === "hidden"
       ? t("recovery.hidden", { rule: condition?.rule ?? "" })
-      : look === "not-needed"
-        ? t("recovery.notNeeded", { reason: condition?.reason ?? "" })
-        : condition
-          ? t("recovery.readyBecause", { reason: condition.reason })
-          : t("recovery.readyAlways");
+      : t("recovery.notNeeded", { reason: condition?.reason ?? "" });
   return (
     <div className="flex flex-col gap-1" data-recovery-folded>
       <div className="flex flex-wrap items-center gap-2">
@@ -133,47 +164,22 @@ export function RecoveryFolded({
         <span className="font-mono text-xs text-muted-foreground" data-label>
           {stepLabel(step)}.
         </span>
-        <h3
-          className={cn(
-            "text-sm font-semibold",
-            look !== "ready" && "text-muted-foreground",
-          )}
-        >
+        <h3 className="text-sm font-semibold text-muted-foreground">
           {step.title}
         </h3>
-        {onOpen && (
-          <Button
-            size="xs"
-            variant="outline"
-            className="ml-auto"
-            data-recovery-open
-            onClick={onOpen}
-          >
-            {t("recovery.open")}
-          </Button>
-        )}
       </div>
-      <p
-        className={cn(
-          "text-xs",
-          look === "ready" ? "text-foreground" : "text-muted-foreground",
-        )}
-        data-recovery-line
-      >
+      <p className="text-xs text-muted-foreground" data-recovery-line>
         {line}
       </p>
-      {look === "ready" && step.recovery && (
-        <p className="text-xs text-muted-foreground" data-recovery-reason>
-          {t("recovery.reason", { reason: step.recovery.reason })}
-        </p>
-      )}
     </div>
   );
 }
 
 /**
- * The top of an open recovery step: never next, its reason, and Arm (with
- * Fold), or, once armed, the warning and Disarm.
+ * The top of a recovery step that may be used (1.4.28): never next, why
+ * it can be used, its reason, and Arm right under the reason. Arm asks,
+ * then runs the step or shows its controls; once armed, the warning and
+ * Disarm.
  */
 export function RecoveryBanner({
   step,
@@ -182,7 +188,6 @@ export function RecoveryBanner({
   canArm,
   onArm,
   onDisarm,
-  onFold,
 }: {
   step: Step;
   armed: boolean;
@@ -191,13 +196,13 @@ export function RecoveryBanner({
   canArm: boolean;
   onArm: () => void;
   onDisarm: () => void;
-  onFold: () => void;
 }) {
   const { t } = useTranslation();
+  const action = recoveryAction(step);
   return (
     <div
       className={cn(
-        "flex flex-col gap-1 border p-2 text-xs",
+        "flex flex-col items-start gap-1 border p-2 text-xs",
         armed
           ? "border-destructive bg-destructive/10"
           : "border-border bg-muted/20",
@@ -205,58 +210,64 @@ export function RecoveryBanner({
       data-recovery-banner={armed ? "armed" : "safe"}
       role={armed ? "alert" : undefined}
     >
-      <p className="font-medium">
-        {t(armed ? "recovery.armedLine" : "recovery.notNext")}
+      <p className="font-medium" data-recovery-line>
+        {armed
+          ? t("recovery.armedLine")
+          : step.condition
+            ? t("recovery.readyBecause", { reason: step.condition.reason })
+            : t("recovery.readyAlways")}
       </p>
       {step.recovery && (
         <p data-recovery-reason>
           {t("recovery.reason", { reason: step.recovery.reason })}
         </p>
       )}
-      <div className="mt-1 flex flex-wrap gap-2">
-        {armed ? (
+      {armed ? (
+        <Button
+          size="xs"
+          variant="outline"
+          className="mt-1"
+          data-recovery-disarm
+          disabled={busy}
+          onClick={onDisarm}
+        >
+          {t("recovery.disarm")}
+        </Button>
+      ) : (
+        canArm && (
           <Button
             size="xs"
-            variant="outline"
-            data-recovery-disarm
+            variant="destructive"
+            className="mt-1"
+            data-recovery-arm={action ?? "controls"}
             disabled={busy}
-            onClick={onDisarm}
+            onClick={onArm}
           >
-            {t("recovery.disarm")}
-          </Button>
-        ) : (
-          <>
-            {canArm && (
-              <Button
-                size="xs"
-                variant="destructive"
-                data-recovery-arm
-                disabled={busy}
-                onClick={onArm}
-              >
-                {t("recovery.arm")}
-              </Button>
+            {t(
+              action === "run"
+                ? "recovery.armRun"
+                : action === "done"
+                  ? "recovery.armDone"
+                  : "recovery.arm",
             )}
-            <Button
-              size="xs"
-              variant="ghost"
-              data-recovery-fold
-              onClick={onFold}
-            >
-              {t("recovery.fold")}
-            </Button>
-          </>
-        )}
-      </div>
+          </Button>
+        )
+      )}
     </div>
   );
 }
 
-/** What the Arm question shows: the step, its reason and its rule. */
+/**
+ * What the Arm question shows: the step, its reason, its rule, and what
+ * its confirm does: the host and the exact command it runs (`run`), that
+ * it marks the step done, or that its controls show.
+ */
 export function armDetails(
   t: (key: string, options?: Record<string, unknown>) => string,
   step: Step,
+  runs: ReactNode,
 ): ReactNode {
+  const action = recoveryAction(step);
   return (
     <div className="flex flex-col gap-2 text-sm" data-recovery-question>
       <p className="font-medium">
@@ -272,7 +283,16 @@ export function armDetails(
           {t("recovery.because", { reason: step.condition.reason })}
         </p>
       )}
-      <p>{t("recovery.armHint")}</p>
+      {action === "run" && runs}
+      <p>
+        {t(
+          action === "run"
+            ? "recovery.armRunHint"
+            : action === "done"
+              ? "recovery.armDoneHint"
+              : "recovery.armHint",
+        )}
+      </p>
     </div>
   );
 }
