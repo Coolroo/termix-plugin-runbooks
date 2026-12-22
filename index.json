@@ -4,7 +4,7 @@
   "name": "Coolroo Plugins",
   "apiVersion": 1,
   "publicKey": "ugy5pNjobUFpYKk3hLVBBeYiKvfEwYvVxUmjD2YbA+E=",
-  "updatedAt": "2026-12-22T06:18:32.000Z",
+  "updatedAt": "2026-12-22T18:25:46.000Z",
   "plugins": [
     {
       "id": "runbooks",
@@ -39,6 +39,32 @@
       "docs": "https://github.com/Coolroo/termix-plugin-runbooks/tree/main/docs",
       "versions": [],
       "gated": [
+        {
+          "version": "1.4.27",
+          "api": "2",
+          "url": "https://github.com/Coolroo/termix-plugin-runbooks/releases/download/v1.4.27/runbooks-1.4.27.tmxplug",
+          "sha256": "e70f58acd1dacf57b6cb6ccb32162e8c5c1aecfc3f84622aaf4cf49610c21883",
+          "signature": "672lmZN4RmhhMPsiViHJ01msAWdgSPVylYg69NNHgBCNkLfEFiJhZkskFkxkkJGxoQNRFoKQlKRpcPuXVoQMAw==",
+          "size": 1393433,
+          "capabilities": [
+            "db:own",
+            "network:serve",
+            "ui:surface",
+            "hosts:read",
+            "ssh:connect",
+            "credentials:use",
+            "network:outbound",
+            "network:probe",
+            "secrets:own"
+          ],
+          "engine": {
+            "api": "^2.9",
+            "termix": ">=26.12.0"
+          },
+          "releaseNotesUrl": "https://github.com/Coolroo/termix-plugin-runbooks/releases/tag/v1.4.27",
+          "notes": "### Fixed\n\n- **A sequence goes on to its own time limit, past 10 minutes** (termix BUG-033, T-055; runbook 344, 2026-12-22). A wait with `within` 720 s stopped at 10 min 4 s, failed as interrupted, because the person's rights for a sequence came from one `ctx.asUser` call, and Termix ends its token 10 minutes after the press. Now:\n  - The run holds the person's rights and takes new ones every 5 minutes, with `ctx.asUser` for the same person from inside the rights it still holds. Termix keeps the same session and scopes and checks each call as before; the run lets them go when it ends. Runbooks never acts as another person and gets no right the person did not have.\n  - Only what needs the person goes with those rights: the access check before each item and attempt, each connection, an event's checks and the audit lines. The run's own records (items, attempts, output, its end) are written as Runbooks itself, as its end already was (BUG-032).\n  - When Termix refuses new rights, the person's next call fails as before: the item stops with \"you can no longer connect to this host\", and the run's end is written. An audit line Termix refuses goes to the plugin's log.\n  - A VM step does the same for its reads past HAW's wait, its end and its audit line, so a wait of 600 s ends at its own limit too.\n- **A sequence's run keeps its items' output when it ends without its runner** (BUG-033). The run got the joined output only at its normal end, so a run that ended as interrupted, or that the sweep or a read ended, showed an empty `stdout` (runbook 344: ten attempts, each printed a line). It now keeps what its items printed. Live output is written as Runbooks itself too.\n- The error of a sequence or VM step that still could not go on or write its end no longer names the 10 minutes: \"interrupted: Runbooks could not go on with this run or write its end\".\n- docs/security.md and docs/agent-api.md say how the rights are kept.",
+          "publishedAt": "2026-12-22T18:25:46Z"
+        },
         {
           "version": "1.4.26",
           "api": "2",
