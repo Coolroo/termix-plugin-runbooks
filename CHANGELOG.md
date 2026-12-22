@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.28
+
+### Security
+
+- **The lock file has no known vulnerability with a fix** (termix T-056). CI's osv-scanner found 8 on 2026-12-22, all in build and test tools, none in the plugin pack: the built `backend.js` and `frontend.js` are the same as 1.4.27.
+  - glob 12.0.0 → 14.0.9 with an `overrides` entry in package.json (GHSA-3g3m-2fjr-6pw4). The plugin SDK's OpenAPI step (`@deadendjs/swagger-jsdoc`) asks for glob ^12, which has no fix. glob 14 brings minimatch 10.2.6 → 11.0.21 (GHSA-c859-jr93-m5j4, GHSA-g3hv-75wg-m249) and no longer needs cross-spawn 7.0.6 (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f).
+  - parse5 8.1.0 → 8.1.1, through jsdom, for the tests (GHSA-wp8c-jm64-5g84).
+  - vite 8.3.6 → 8.3.7, through vitest, for the tests (GHSA-p4f5-76q4-ffq7).
+
 ## 1.4.27
 
 ### Fixed
