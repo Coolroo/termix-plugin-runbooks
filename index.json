@@ -4,7 +4,7 @@
   "name": "Coolroo Plugins",
   "apiVersion": 1,
   "publicKey": "ugy5pNjobUFpYKk3hLVBBeYiKvfEwYvVxUmjD2YbA+E=",
-  "updatedAt": "2026-12-22T18:25:46.000Z",
+  "updatedAt": "2026-12-22T20:00:10.000Z",
   "plugins": [
     {
       "id": "runbooks",
@@ -39,6 +39,32 @@
       "docs": "https://github.com/Coolroo/termix-plugin-runbooks/tree/main/docs",
       "versions": [],
       "gated": [
+        {
+          "version": "1.4.28",
+          "api": "2",
+          "url": "https://github.com/Coolroo/termix-plugin-runbooks/releases/download/v1.4.28/runbooks-1.4.28.tmxplug",
+          "sha256": "9a903c68d2c3a579fb1e800421f1ca01d3c3cd572e3c2581c9c2543ff0e16a6b",
+          "signature": "5NgWnLWaYAuIBZ4i8cVHa1R2QiLBb2Ud2NdqkxzWKD0dByICB36fdS1Xed5VXikmLyZhwr2t40p62Owo/LuNAA==",
+          "size": 1395155,
+          "capabilities": [
+            "db:own",
+            "network:serve",
+            "ui:surface",
+            "hosts:read",
+            "ssh:connect",
+            "credentials:use",
+            "network:outbound",
+            "network:probe",
+            "secrets:own"
+          ],
+          "engine": {
+            "api": "^2.9",
+            "termix": ">=26.12.0"
+          },
+          "releaseNotesUrl": "https://github.com/Coolroo/termix-plugin-runbooks/releases/tag/v1.4.28",
+          "notes": "### Changed\n\n- **Arm alone runs a recovery step, and Arm is in the box, under the reason** (termix T-054; the owner, 2026-12-19, after the live test of 1.4.24). In 1.4.24 the person pressed **Show** at the far right of the box, then **Arm…**, then the step's own **Run** with a second confirm. Now a recovery step that may be used shows the step at once, and **Arm** sits right under its reason. Arm asks one question, with the reason, the rule and, for a command, the host and the exact command; its confirm does the step:\n  - **Arm and run…** runs a command or a sequence on a host that Run may start, with no second confirm;\n  - **Arm and mark done…** marks a step with no command done;\n  - **Arm…** on any other step (terminal only, outside Termix, a VM action, a decision, settings, a secret) shows its controls after the question, since they need something from the person first. **Disarm** hides them again.\n- **Show and Fold are gone.** A recovery step that waits on its rule, or is not needed, is still one line in its striped box, with no Arm. The stripes, the **Recovery** heading, never Next, Not needed and the server's 409 `recovery` stay as in 1.4.24.\n- The agent help (MCP and docs/agent-api.md) and docs/index.md say how Arm works now, and ask agents for a reason the person can judge in one line.\n\n### Security\n\n- **The lock file has no known vulnerability with a fix** (termix T-056). CI's osv-scanner found 8 on 2026-12-22, all in build and test tools, none in the plugin pack: they change no code in the built `backend.js` and `frontend.js`.\n  - glob 12.0.0 → 14.0.9 with an `overrides` entry in package.json (GHSA-3g3m-2fjr-6pw4). The plugin SDK's OpenAPI step (`@deadendjs/swagger-jsdoc`) asks for glob ^12, which has no fix. glob 14 brings minimatch 10.2.6 → 11.0.21 (GHSA-c859-jr93-m5j4, GHSA-g3hv-75wg-m249) and no longer needs cross-spawn 7.0.6 (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f).\n  - parse5 8.1.0 → 8.1.1, through jsdom, for the tests (GHSA-wp8c-jm64-5g84).\n  - vite 8.3.6 → 8.3.7, through vitest, for the tests (GHSA-p4f5-76q4-ffq7).",
+          "publishedAt": "2026-12-22T20:00:10Z"
+        },
         {
           "version": "1.4.27",
           "api": "2",
