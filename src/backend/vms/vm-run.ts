@@ -28,8 +28,8 @@ import {
 import { commandHash } from "../values/values.js";
 import { stepLabel } from "../../shared/steps.js";
 import { HAW_MAX_WAIT_SECONDS, passing, restarting, type Haw } from "./haw.js";
-import { keepActing } from "../core/acting.js";
-import { CUT_OFF } from "../running/live.js";
+import { holdActing, type Acting } from "../core/acting.js";
+import { NOT_WRITTEN } from "../running/live.js";
 
 /** A wait's words while HAW is away: not "Install HAW" (BUG-016). */
 const HAW_AWAY = "HAW VM Manager did not answer; it may be restarting";
@@ -150,8 +150,15 @@ export function createVmRunner(kit: PersonKit, haw: Haw) {
     spec: VmSpec,
     by: string,
     release: () => void,
+    acting: Acting,
   ): Promise<void> {
     const record = live.get(runId)!;
+    // BUG-033: a call that can come late (a read past HAW's wait, the end,
+    // the audit line) goes with the person's newest grant, not the first.
+    const end = (result: Parameters<typeof finish>[3]) =>
+      acting.run(() => finish(runId, step, spec, result, by));
+    const auditLine = (...args: Parameters<typeof audit>) =>
+      acting.run(() => audit(...args));
     let stopped = false;
     record.stop = () => {
       stopped = true;
@@ -166,11 +173,9 @@ export function createVmRunner(kit: PersonKit, haw: Haw) {
       say(`${PRESENT[spec.action]} ${spec.name}…`);
       const target = spec.waitFor;
       const deadline = Date.now() + spec.waitSeconds * vmTiming.secondMs;
-      // HAW 1.0.7 waits inside the one call (haw.vms 1.2.0). Under plugin
-      // API 2 that call keeps a token of its own, where reads of our own
-      // stop working 10 minutes after the press (1.4.18). The step's own
+      // HAW 1.0.7 waits inside the one call (haw.vms 1.2.0). The step's own
       // reads below go on only past HAW's longest wait, or with an older
-      // HAW.
+      // HAW, with the person's newest grant (BUG-033).
       const wait =
         target && (await haw.waits().catch(() => false))
           ? {
@@ -194,14 +199,8 @@ export function createVmRunner(kit: PersonKit, haw: Haw) {
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         say(message);
-        await finish(
-          runId,
-          step,
-          spec,
-          { ok: false, error: message, vm: null },
-          by,
-        );
-        await audit(
+        await end({ ok: false, error: message, vm: null });
+        await auditLine(
           req,
           "runbooks_step_vm",
           step,
@@ -221,7 +220,9 @@ export function createVmRunner(kit: PersonKit, haw: Haw) {
         );
         if (halted()) break;
         try {
-          const read = await haw.show(spec.host, spec.name, ref);
+          const read = await acting.run(() =>
+            haw.show(spec.host, spec.name, ref),
+          );
           if (read.state !== vm.state) say(vmSummary(read));
           vm = read;
           lastError = null;
@@ -240,23 +241,17 @@ export function createVmRunner(kit: PersonKit, haw: Haw) {
         const error = stopped
           ? `stopped by ${record.stoppedBy ?? "a person"} while waiting for ${target}`
           : (record.interrupted ?? "interrupted");
-        await finish(
-          runId,
-          step,
-          spec,
-          { ok: false, error, vm, stopped, interrupted: !stopped },
-          by,
-        );
+        await end({ ok: false, error, vm, stopped, interrupted: !stopped });
         outcome = stopped ? "stopped" : "interrupted";
       } else if (target && vm.state !== target) {
         const error = `${spec.name} did not reach ${target} in ${spec.waitSeconds} s; its state is ${vm.state}${lastError ? ` (${lastError})` : ""}`;
-        await finish(runId, step, spec, { ok: false, error, vm }, by);
+        await end({ ok: false, error, vm });
         outcome = `waited ${spec.waitSeconds} s, state ${vm.state}`;
       } else {
-        const result = await finish(runId, step, spec, { ok: true, vm }, by);
+        const result = await end({ ok: true, vm });
         outcome = `${vm.state}${result.final === "done" ? "" : ", checks failed"}`;
       }
-      await audit(
+      await auditLine(
         req,
         "runbooks_step_vm",
         step,
@@ -266,8 +261,8 @@ export function createVmRunner(kit: PersonKit, haw: Haw) {
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       try {
-        await finish(runId, step, spec, { ok: false, error: message, vm }, by);
-        await audit(
+        await end({ ok: false, error: message, vm });
+        await auditLine(
           req,
           "runbooks_step_vm",
           step,
@@ -287,12 +282,12 @@ export function createVmRunner(kit: PersonKit, haw: Haw) {
       release();
     }
     if (!unfinished) return;
-    // BUG-032: a wait past the person's rights may not write its end, and
-    // nothing else would. A run that did end stays as it is. If the
+    // BUG-032: a run that could not write its end would stay running, and
+    // nothing else would end it. A run that did end stays as it is. If the
     // database went away because Termix is stopping, this fails too, and
     // the sweep on the next start ends the run.
     try {
-      await live.closeUnfinished(runId, CUT_OFF);
+      await live.closeUnfinished(runId, NOT_WRITTEN);
     } catch (error) {
       kit.ctx.log.error(
         `run ${runId} could not be ended as interrupted`,
@@ -313,36 +308,42 @@ export function createVmRunner(kit: PersonKit, haw: Haw) {
         release: () => void;
       },
     ): Promise<number> {
-      const startedAt = now();
-      const runId = await store.insertRun({
-        stepId: step.id,
-        runbookId: step.runbookId,
-        mode: "vm",
-        status: "running",
-        hostId: spec.host,
-        command: vmCommand(spec),
-        commandHash: options.hash,
-        userId: actor(),
-        startedAt,
-        stdout: "",
-        stderr: "",
-        startedEarlySeconds: options.startedEarlySeconds,
-      });
-      await store.touchRunbook(step.runbookId);
-      await store.persist();
-      const record = live.start({
-        runId,
-        stepId: step.id,
-        runbookId: step.runbookId,
-        startedAt,
-      });
-      // Through keepActing, so the wait keeps acting as this person after
-      // the answer (plugin API 2, 1.4.18).
+      // Taken inside the request, so the wait acts as this person after
+      // the answer, and renewed while it lasts (BUG-033).
       const by = actor();
-      record.done = keepActing(ctx, by, () =>
-        drive(req, runId, step, spec, by, options.release),
-      );
-      return runId;
+      const acting = await holdActing(ctx, by);
+      try {
+        const startedAt = now();
+        const runId = await store.insertRun({
+          stepId: step.id,
+          runbookId: step.runbookId,
+          mode: "vm",
+          status: "running",
+          hostId: spec.host,
+          command: vmCommand(spec),
+          commandHash: options.hash,
+          userId: by,
+          startedAt,
+          stdout: "",
+          stderr: "",
+          startedEarlySeconds: options.startedEarlySeconds,
+        });
+        await store.touchRunbook(step.runbookId);
+        await store.persist();
+        const record = live.start({
+          runId,
+          stepId: step.id,
+          runbookId: step.runbookId,
+          startedAt,
+        });
+        record.done = acting
+          .run(() => drive(req, runId, step, spec, by, options.release, acting))
+          .finally(() => acting.end());
+        return runId;
+      } catch (error) {
+        acting.end();
+        throw error;
+      }
     },
 
     /**

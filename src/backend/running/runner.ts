@@ -30,7 +30,9 @@ import {
   type StdinSource,
 } from "./stdin.js";
 
-export const MAX_OUTPUT_BYTES = 262_144;
+import { MAX_OUTPUT_BYTES } from "./output-limits.js";
+
+export { MAX_OUTPUT_BYTES };
 
 /** The line end that ends typed input: CR LF, CR (a pty's Enter) or LF. */
 export const LINE_END = /(?:\r\n|\r|\n)$/;

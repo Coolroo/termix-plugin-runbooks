@@ -15,7 +15,9 @@ import {
   type ExecChannel,
   type ExecClient,
 } from "../../src/backend/running/stream-exec";
-import { CUT_OFF, INTERRUPTED, LOST } from "../../src/backend/running/live";
+import { INTERRUPTED, LOST } from "../../src/backend/running/live";
+import { NO_ACCESS } from "../../src/backend/running/sequence-run";
+import { allowConsole } from "../setup";
 import {
   execResult,
   FakeChannel,
@@ -43,18 +45,31 @@ const setup = (steps: Array<Record<string, unknown>>) =>
  * is refused. Calls with no token (from activate, or a timer) are not.
  * Returns the switch that ends the token.
  */
-function expiringRights(s: TestServer): { ended: boolean } {
+function expiringRights(s: TestServer, person = false): { ended: boolean } {
   const grants = new AsyncLocalStorage<{ ended: boolean }>();
   const grant = { ended: false };
-  const ctx = s.mock.ctx as unknown as {
-    asUser: (userId: string, fn: () => unknown) => Promise<unknown>;
-    db: Record<"client" | "persist" | "batch", (...args: never[]) => unknown>;
-  };
+  const ctx = s.mock.ctx as unknown as Record<
+    string,
+    Record<string, (...args: never[]) => unknown>
+  > & { asUser: (userId: string, fn: () => unknown) => Promise<unknown> };
   const asUser = ctx.asUser.bind(ctx);
   ctx.asUser = (userId, fn) => grants.run(grant, () => asUser(userId, fn));
-  for (const name of ["client", "persist", "batch"] as const) {
-    const call = ctx.db[name].bind(ctx.db);
-    ctx.db[name] = (...args: never[]) =>
+  const calls: Array<[string, string]> = [
+    ["db", "client"],
+    ["db", "persist"],
+    ["db", "batch"],
+    // BUG-033: a sequence's own writes need no person; these do.
+    ...(person
+      ? ([
+          ["hosts", "checkAccess"],
+          ["ssh", "connect"],
+          ["audit", "record"],
+        ] as Array<[string, string]>)
+      : []),
+  ];
+  for (const [area, name] of calls) {
+    const call = ctx[area][name].bind(ctx[area]);
+    ctx[area][name] = (...args: never[]) =>
       grants.getStore()?.ended
         ? Promise.reject(new Error("This plugin call has no valid actor"))
         : call(...args);
@@ -267,7 +282,9 @@ describe("a wait item (BUG-032)", () => {
   it("ends its run when its rights end before its time limit, and amend then works", async () => {
     const { s, token, runbook } = await setup([waitStep()]);
     s.setExec(async () => execResult("starting\n"));
-    const grant = expiringRights(s);
+    // BUG-033: the run renews its rights; here core ends them anyway.
+    const grant = expiringRights(s, true);
+    allowConsole(/audit line runbooks_step_run/);
     const stepId = runbook.steps[0].id;
     fakeTimers();
     const started = await runStep(s, runbook.id, stepId, {}, "run", {
@@ -283,30 +300,33 @@ describe("a wait item (BUG-032)", () => {
         run.items[0].nextAttemptAt !== null,
       0,
     );
-    // Ten minutes pass: the next attempt cannot be written.
+    // The person's rights end: the next attempt's access check is refused.
+    // The run writes its end as Runbooks itself (BUG-033), with nobody
+    // reading the runbook, and keeps its output.
     grant.ended = true;
     await vi.advanceTimersByTimeAsync(30_000);
-    // Ended in the store with nobody reading the runbook (a read ends a
-    // lost run too, since BUG-031).
+    const ended = `item 1 failed: ${NO_ACCESS}`;
     expect(
       s.db.sqlite
-        .prepare("SELECT status, error FROM p_runbooks_runs WHERE id = ?")
+        .prepare(
+          "SELECT status, error, stdout FROM p_runbooks_runs WHERE id = ?",
+        )
         .get(started.body.id),
-    ).toEqual({ status: "failed", error: CUT_OFF });
+    ).toEqual({ status: "failed", error: ended, stdout: "starting\n" });
     const run = await shownRun(s, runbook.id, started.body.id);
     expect(run).toMatchObject({
       status: "failed",
       running: false,
-      error: CUT_OFF,
+      error: ended,
     });
     expect(run.items[0]).toMatchObject({
       status: "failed",
-      error: CUT_OFF,
+      error: NO_ACCESS,
       nextAttemptAt: null,
     });
     expect((await view(s, runbook.id)).steps[0].status).toBe("failed");
     expect(stepFailedEvents(s, stepId)).toMatchObject([
-      { reason: "interrupted", created_by: "termix" },
+      { reason: "exit", created_by: "alice" },
     ]);
     // The store and the live runs agree: nothing runs, nothing holds it.
     const stop = await s.person("POST", `/steps/${stepId}/stop`);
