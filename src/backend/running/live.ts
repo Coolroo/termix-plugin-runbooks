@@ -12,6 +12,7 @@ import { SYSTEM, type Events, type FailReason } from "../agents/events.js";
 import type { Run, RunInput } from "../../shared/api.js";
 import { noErrorParts } from "./run-error.js";
 import { ownWork } from "../core/acting.js";
+import { joinedOutput } from "./output-limits.js";
 
 const FLUSH_MS = 2000;
 export const INTERRUPTED = "interrupted: Termix restarted while it ran";
@@ -24,11 +25,12 @@ export const LOST =
   "interrupted: its command was no longer running, and its end was never written";
 /**
  * BUG-032: a sequence or a VM step that could not go on or write its end.
- * Most likely the person's rights for the work ended (plugin API 2: 10
- * minutes from the press), as a wait of 15 minutes did in runbook 308.
+ * In 1.4.26 its error said the person's rights end 10 minutes after the
+ * press (a wait of 15 minutes in runbook 308); since BUG-033 the run
+ * renews them to its own limits, so that is no longer why.
  */
-export const CUT_OFF =
-  "interrupted: Runbooks could not go on with this run or write its end; a run keeps the rights of the person who started it for 10 minutes only";
+export const NOT_WRITTEN =
+  "interrupted: Runbooks could not go on with this run or write its end";
 
 export interface LiveRun {
   runId: number;
@@ -193,18 +195,22 @@ export function createLiveRuns(
     const inputs = entry.inputs.length ? { inputs: [...entry.inputs] } : {};
     // A sequence's output belongs to the item that printed it (1.4.10).
     const itemId = entry.sequence ? entry.itemId : null;
+    // As Runbooks itself (BUG-033): a flush runs in the context of the
+    // output's connection, whose grant of the person's rights may be gone.
     entry.flushing = entry.flushing
-      .then(async () => {
-        if (itemId !== null) {
-          await store.updateRunItem(itemId, output);
-          if (entry.inputs.length) await store.updateRun(entry.runId, inputs);
-        } else if (!entry.sequence) {
-          await store.updateRun(entry.runId, { ...output, ...inputs });
-        } else if (entry.inputs.length) {
-          await store.updateRun(entry.runId, inputs);
-        }
-        await store.persist(true);
-      })
+      .then(() =>
+        ownWork(async () => {
+          if (itemId !== null) {
+            await store.updateRunItem(itemId, output);
+            if (entry.inputs.length) await store.updateRun(entry.runId, inputs);
+          } else if (!entry.sequence) {
+            await store.updateRun(entry.runId, { ...output, ...inputs });
+          } else if (entry.inputs.length) {
+            await store.updateRun(entry.runId, inputs);
+          }
+          await store.persist(true);
+        }),
+      )
       .catch(() => {
         // The final write at the end of the run carries everything anyway.
       });
@@ -477,15 +483,27 @@ async function failRuns(
   if (list.length === 0) return;
   const touched = new Set<number>();
   for (const run of list) {
+    const items = await store.listRunItems({ runId: run.id });
+    // BUG-033: a sequence's run gets its items' output only at its end; a
+    // run that ends here kept none (runbook 344, stdout empty after ten
+    // attempts). It keeps what its items printed, as a run that ended does.
+    const joined = items.length ? joinedOutput(items) : null;
     await store.updateRun(run.id, {
       status: "failed",
       finishedAt: now(),
       error: end.error,
       errorParts: noErrorParts(end.error),
+      ...(joined
+        ? {
+            stdout: joined.stdout,
+            stderr: joined.stderr,
+            truncated: joined.cut || items.some((item) => item.truncated),
+          }
+        : {}),
     });
     // 1.4.10: a sequence's item that ran fails with it; items not reached
     // stay waiting, so Continue starts at the item that was cut off.
-    for (const item of await store.listRunItems({ runId: run.id })) {
+    for (const item of items) {
       if (item.status !== "running") continue;
       await store.updateRunItem(item.id, {
         status: "failed",

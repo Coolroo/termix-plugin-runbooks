@@ -20,6 +20,9 @@
  * route and get_attempt).
  */
 
+/** Bytes of each stream one command keeps, and one run. */
+export const MAX_OUTPUT_BYTES = 262_144;
+
 export const OUTPUT_LIMITS = {
   /** Bytes of each stream an earlier attempt keeps. */
   earlierTail: 4 * 1024,
@@ -49,6 +52,36 @@ export function tailOf(
       .toString("utf8")
       .replace(/^�+/, ""),
     cut: true,
+  };
+}
+
+/** The text cut to the output limit, as a run keeps it. */
+function headOf(text: string): { text: string; cut: boolean } {
+  const bytes = Buffer.from(text, "utf8");
+  if (bytes.length <= MAX_OUTPUT_BYTES) return { text, cut: false };
+  return {
+    text: bytes
+      .subarray(0, MAX_OUTPUT_BYTES)
+      .toString("utf8")
+      .replace(/�+$/, ""),
+    cut: true,
+  };
+}
+
+/**
+ * A sequence run's output: its items' output joined, cut to the limit, so
+ * a later step's stdin or when rule reads it as a plain run's. Written at
+ * the run's end, also when the run ends as interrupted (BUG-033).
+ */
+export function joinedOutput(
+  items: Array<{ stdout: string | null; stderr: string | null }>,
+): { stdout: string; stderr: string; cut: boolean } {
+  const stdout = headOf(items.map((item) => item.stdout ?? "").join(""));
+  const stderr = headOf(items.map((item) => item.stderr ?? "").join(""));
+  return {
+    stdout: stdout.text,
+    stderr: stderr.text,
+    cut: stdout.cut || stderr.cut,
   };
 }
 

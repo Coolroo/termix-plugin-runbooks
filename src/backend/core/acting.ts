@@ -15,7 +15,9 @@
  *
  * The token still ends 10 minutes after the work starts: what a run records
  * later than that is lost (docs/security.md, "Plugin API 2"), except a
- * Run's end, which it writes through ownWork (BUG-031).
+ * Run's end, which it writes through ownWork (BUG-031). A sequence holds
+ * the person's rights with holdActing, which takes a new token every 5
+ * minutes, and writes its own records through ownWork (BUG-033).
  */
 
 import { AsyncLocalStorage } from "node:async_hooks";
@@ -64,4 +66,94 @@ export function keepActing<T>(
     );
   }
   return ctx.asUser(userId, fn) as Promise<T>;
+}
+
+/**
+ * How long Runbooks uses one grant of a person's rights before it takes a
+ * new one (BUG-033). Core's token lasts 10 minutes; a new one is taken
+ * while the old one still has 5.
+ */
+export const RENEW_MS = 5 * 60 * 1000;
+
+/** The person's rights, held for work longer than one token (BUG-033). */
+export interface Acting {
+  /** Runs `fn` as the person, with the newest grant. */
+  run<T>(fn: () => Promise<T>): Promise<T>;
+  /** Lets the grant go: the work is over. */
+  end(): void;
+}
+
+interface Grant {
+  enter: <R>(fn: () => R) => R;
+  release: () => void;
+}
+
+/**
+ * One keepActing call held open: its token lives while the callback has
+ * not returned, so `enter` runs work in it until `release`.
+ */
+function grant(ctx: PluginContext, userId: string): Promise<Grant> {
+  return new Promise((resolve, reject) => {
+    keepActing(
+      ctx,
+      userId,
+      () =>
+        new Promise<void>((release) => {
+          resolve({
+            enter: AsyncLocalStorage.snapshot(),
+            release: () => release(),
+          });
+        }),
+    ).catch(reject);
+  });
+}
+
+/**
+ * Holds the person's rights for work that can outlive one token: a
+ * sequence that waits up to 2 hours (BUG-033). Under plugin API 2 each
+ * call into the plugin gets a token of 10 minutes; ctx.asUser for the same
+ * person, called with a token that is still valid, gives a new one with
+ * the same session and scopes (core keeps them when the person does not
+ * change). Every RENEW_MS this takes a new grant from inside the newest
+ * one and lets the old one go, until `end`.
+ *
+ * It gives no wider right than the person had: the same person, core's
+ * checks on each call, and only for the work that took it. A new grant
+ * that core refuses (the token ended, Termix was asleep) leaves the old
+ * one, and the person's next call then fails as it would have.
+ */
+export async function holdActing(
+  ctx: PluginContext,
+  userId: string,
+): Promise<Acting> {
+  let current = await grant(ctx, userId);
+  let ended = false;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const renew = async () => {
+    timer = null;
+    try {
+      const next = await current.enter(() => grant(ctx, userId));
+      if (ended) {
+        next.release();
+        return;
+      }
+      const old = current;
+      current = next;
+      old.release();
+    } catch (error) {
+      ctx.log.warn(
+        `the rights of ${userId} for a run could not be renewed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+    if (!ended) timer = setTimeout(() => void renew(), RENEW_MS);
+  };
+  timer = setTimeout(() => void renew(), RENEW_MS);
+  return {
+    run: (fn) => current.enter(fn),
+    end: () => {
+      ended = true;
+      if (timer) clearTimeout(timer);
+      current.release();
+    },
+  };
 }

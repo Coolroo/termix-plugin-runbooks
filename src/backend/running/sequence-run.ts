@@ -4,6 +4,13 @@
  * request, so every item, delay and timer after the answer still acts as
  * that person (core keeps the acting user for timers and promises).
  *
+ * BUG-033: under plugin API 2 the person's rights for the work last 10
+ * minutes from the press. The run holds them with holdActing, which takes
+ * a new grant every 5 minutes, so a sequence goes on to its own limits.
+ * Only what needs the person goes through it (asPerson): the access
+ * check, each connection, the probes and the audit lines. The run's own
+ * records are written as Runbooks itself (ownWork), as its end is.
+ *
  * Each run item opens a connection of its own, as a plain run does. Before
  * each item after the first, the person must still be able to connect to
  * the host: core checks no session after the request, so this check is the
@@ -30,6 +37,7 @@
  * starts at the first one that did not.
  */
 
+import { AsyncLocalStorage } from "node:async_hooks";
 import type { Request } from "express";
 import type { RunRow, StepRow } from "../runbooks/store/types.js";
 import { now } from "../runbooks/store/store.js";
@@ -76,8 +84,8 @@ import {
   type ProbeOutcome,
 } from "../events/probes.js";
 import { readPlatform } from "../events/readers.js";
-import { keepActing, ownWork } from "../core/acting.js";
-import { CUT_OFF } from "./live.js";
+import { holdActing, ownWork, type Acting } from "../core/acting.js";
+import { NOT_WRITTEN } from "./live.js";
 import { HTTP_CA_SETTING, trustedCas } from "../events/trust.js";
 import { filledEventProblem } from "../runbooks/event-parse.js";
 import { BAN_SLEEP_SETTING, itemFilledSleep } from "../runbooks/no-sleep.js";
@@ -90,6 +98,7 @@ import {
 import { createRedactor, redact, type SecretText } from "./redact.js";
 import {
   bytesOf,
+  joinedOutput,
   OUTPUT_LIMITS,
   OutputBudget,
   tailOf,
@@ -222,26 +231,39 @@ interface Judged {
   reason: FailReason;
 }
 
-/** The text cut to the output limit, as a run keeps it. */
-function capped(text: string): { text: string; cut: boolean } {
-  const bytes = Buffer.from(text, "utf8");
-  if (bytes.length <= MAX_OUTPUT_BYTES) return { text, cut: false };
-  return {
-    text: bytes
-      .subarray(0, MAX_OUTPUT_BYTES)
-      .toString("utf8")
-      .replace(/�+$/, ""),
-    cut: true,
-  };
-}
-
 /** An ISO time `ms` from now. */
 function after(ms: number): string {
   return new Date(Date.now() + ms).toISOString();
 }
 
 export function createSequenceRunner(kit: PersonKit) {
-  const { ctx, store, live, events, audit } = kit;
+  const { ctx, store, live, events } = kit;
+  /** The person's rights of the run that calls (BUG-033). */
+  const person = new AsyncLocalStorage<Acting>();
+
+  /**
+   * Runs `fn` as the person who pressed Run, with the run's newest grant.
+   * Outside a run's items (in the Run request) it runs as the caller.
+   */
+  function asPerson<T>(fn: () => Promise<T>): Promise<T> {
+    const acting = person.getStore();
+    return acting ? acting.run(fn) : fn();
+  }
+
+  /**
+   * An audit line as the person. One that Termix refuses goes to the log:
+   * the run goes on, and its end is written (BUG-033).
+   */
+  async function audit(...args: Parameters<PersonKit["audit"]>): Promise<void> {
+    try {
+      await asPerson(() => kit.audit(...args));
+    } catch (error) {
+      ctx.log.error(
+        `a sequence's audit line ${args[1]} could not be written`,
+        error instanceof Error ? error : undefined,
+      );
+    }
+  }
 
   /**
    * Makes the run and its items, then runs the items from `from` on (0 for
@@ -258,6 +280,34 @@ export function createSequenceRunner(kit: PersonKit) {
     release: () => void,
     previous: { run: RunRow; index: number } | null = null,
   ): Promise<number> {
+    // Taken inside the request, so the items act as this person after the
+    // answer, and renewed while the run lasts (BUG-033).
+    const acting = await holdActing(ctx, target.by);
+    let made: Awaited<ReturnType<typeof makeRun>>;
+    try {
+      made = await makeRun(step, bundle, target, previous);
+    } catch (error) {
+      acting.end();
+      throw error;
+    }
+    const { runId, record, ...items } = made;
+    // As Runbooks itself, with the person's rights for what needs them
+    // (asPerson): every item, delay, attempt and access check.
+    record.done = ownWork(() =>
+      person.run(acting, () =>
+        runItems(req, runId, step, target, { ...items, hidden, release }),
+      ),
+    ).finally(() => acting.end());
+    return runId;
+  }
+
+  /** The run and its items, stored, and its live record. */
+  async function makeRun(
+    step: StepRow,
+    bundle: RunbookBundle,
+    target: SequenceTarget,
+    previous: { run: RunRow; index: number } | null,
+  ) {
     const sequence = step.sequence!;
     const startedAt = now();
     const runId = await store.insertRun({
@@ -366,19 +416,7 @@ export function createSequenceRunner(kit: PersonKit) {
       startedAt,
     });
     record.sequence = true;
-    // Started inside the request, through keepActing, so it keeps acting
-    // as this person after the answer: every item, delay, attempt and
-    // access check (plugin API 2, 1.4.18).
-    record.done = keepActing(ctx, target.by, () =>
-      runItems(req, runId, step, target, {
-        from,
-        itemIds,
-        values,
-        hidden,
-        release,
-      }),
-    );
-    return runId;
+    return { runId, record, from, itemIds, values };
   }
 
   async function runItems(
@@ -406,7 +444,8 @@ export function createSequenceRunner(kit: PersonKit) {
       // What the run keeps of output, across its items (M2).
       const output = new OutputBudget();
       const banSleep =
-        (await ctx.settings.get<boolean>(BAN_SLEEP_SETTING)) !== false;
+        (await asPerson(() => ctx.settings.get<boolean>(BAN_SLEEP_SETTING))) !==
+        false;
       for (let index = state.from; index < sequence.length; index++) {
         const item = sequence[index];
         const itemId = state.itemIds[index];
@@ -483,8 +522,8 @@ export function createSequenceRunner(kit: PersonKit) {
           break;
         }
       }
-      // As Runbooks itself (BUG-032): the person's rights for the work may
-      // have ended while the items ran.
+      // As Runbooks itself (BUG-032), as every record of the run is now
+      // (BUG-033).
       await ownWork(() => finish(runId, step, target, failure, slow));
     } catch (error) {
       ctx.log.error(
@@ -497,14 +536,14 @@ export function createSequenceRunner(kit: PersonKit) {
       state.release();
     }
     if (!unfinished) return;
-    // BUG-032: an item or the end could not be written, most likely because
-    // the person's rights for the work ended (a wait of 15 minutes in
-    // runbook 308). Nothing else would end this run, so it would stay
-    // running with nothing behind it. If the database went away because
-    // Termix is stopping, this fails too, and the sweep on the next start
-    // ends the run.
+    // BUG-032: an item or the end could not be written. Before BUG-033
+    // the person's rights for the work ended after 10 minutes (a wait of
+    // 15 minutes in runbook 308). Nothing else would end this run, so it
+    // would stay running with nothing behind it. If the database went away
+    // because Termix is stopping, this fails too, and the sweep on the next
+    // start ends the run.
     try {
-      await live.closeUnfinished(runId, CUT_OFF);
+      await live.closeUnfinished(runId, NOT_WRITTEN);
     } catch (error) {
       ctx.log.error(
         `run ${runId} could not be ended as interrupted`,
@@ -526,9 +565,9 @@ export function createSequenceRunner(kit: PersonKit) {
 
   /** Whether the person who pressed Run may still connect to the host. */
   async function stillAllowed(target: SequenceTarget): Promise<boolean> {
-    const access = await ctx.hosts
-      .checkAccess(target.hostId, "connect")
-      .catch(() => ({ hasAccess: false }));
+    const access = await asPerson(() =>
+      ctx.hosts.checkAccess(target.hostId, "connect"),
+    ).catch(() => ({ hasAccess: false }));
     return access.hasAccess;
   }
 
@@ -666,9 +705,9 @@ export function createSequenceRunner(kit: PersonKit) {
     };
     let connection: { client: ExecClient; dispose: () => void } | null = null;
     try {
-      connection = await ctx.ssh.connect<ExecClient>(step.hostId!, {
-        purpose: "runbooks",
-      });
+      connection = await asPerson(() =>
+        ctx.ssh.connect<ExecClient>(step.hostId!, { purpose: "runbooks" }),
+      );
       let result: StreamExecResult;
       if (record.stoppedBy || record.interrupted) {
         result = {
@@ -1569,9 +1608,9 @@ export function createSequenceRunner(kit: PersonKit) {
     if (record.stoppedBy || record.interrupted) controller.abort();
     let connection: { client: ProbeClient; dispose: () => void } | null = null;
     try {
-      connection = await ctx.ssh.connect<ProbeClient>(step.hostId!, {
-        purpose: "runbooks",
-      });
+      connection = await asPerson(() =>
+        ctx.ssh.connect<ProbeClient>(step.hostId!, { purpose: "runbooks" }),
+      );
       // What the host's SSH server says it is: a Windows host is then
       // refused the Linux events when a step is written (platforms.ts).
       kit.platforms.note(
@@ -1589,14 +1628,20 @@ export function createSequenceRunner(kit: PersonKit) {
         timeoutMs: input.timeoutMs,
         signal: controller.signal,
         memory: input.memory,
-        cas: async () => trustedCas(await ctx.settings.get(HTTP_CA_SETTING)),
-        fetch: ctx.fetch as unknown as (
-          url: string,
-          init: Record<string, unknown>,
-        ) => Promise<Response>,
+        cas: async () =>
+          trustedCas(await asPerson(() => ctx.settings.get(HTTP_CA_SETTING))),
+        fetch: (url, init) =>
+          asPerson(() =>
+            (
+              ctx.fetch as unknown as (
+                url: string,
+                init: Record<string, unknown>,
+              ) => Promise<Response>
+            )(url, init),
+          ),
         // A plugin process cannot look names up itself (plugin API 2):
         // Termix does, one address of each family (1.4.18).
-        lookup: (name) => lookupThroughTermix(ctx, name),
+        lookup: (name) => asPerson(() => lookupThroughTermix(ctx, name)),
         onOutput: input.onOutput,
       });
       return { kind: "checked", outcome };
@@ -1634,9 +1679,9 @@ export function createSequenceRunner(kit: PersonKit) {
     if (live.get(runId)?.interrupted) return;
     let connection: { client: ProbeClient; dispose: () => void } | null = null;
     try {
-      connection = await ctx.ssh.connect<ProbeClient>(step.hostId!, {
-        purpose: "runbooks",
-      });
+      connection = await asPerson(() =>
+        ctx.ssh.connect<ProbeClient>(step.hostId!, { purpose: "runbooks" }),
+      );
       await stopJob(connection.client, event, runId, position);
     } catch (error) {
       ctx.log.warn(
@@ -1716,8 +1761,7 @@ export function createSequenceRunner(kit: PersonKit) {
     slow: string[],
   ): Promise<void> {
     const items = await store.listRunItems({ runId });
-    const stdout = capped(items.map((item) => item.stdout ?? "").join(""));
-    const stderr = capped(items.map((item) => item.stderr ?? "").join(""));
+    const output = joinedOutput(items);
     const ran = items.filter(
       (item) => item.type !== "delay" && item.status !== "waiting",
     );
@@ -1749,10 +1793,9 @@ export function createSequenceRunner(kit: PersonKit) {
           exitCode:
             (stopping && stopping.type !== "delay" ? stopping : last)
               ?.exitCode ?? null,
-          stdout: stdout.text,
-          stderr: stderr.text,
-          truncated:
-            stdout.cut || stderr.cut || items.some((item) => item.truncated),
+          stdout: output.stdout,
+          stderr: output.stderr,
+          truncated: output.cut || items.some((item) => item.truncated),
           timedOut: Boolean(stopping?.timedOut),
           inputs: [...(live.get(runId)?.inputs ?? [])],
           captured: status === "done" ? captured : {},
