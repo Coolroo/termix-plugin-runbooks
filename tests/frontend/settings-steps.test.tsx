@@ -28,7 +28,7 @@ afterEach(() => {
 const SPEC: SettingsSpec = {
   plugin: "openbao-secrets",
   scope: "admin",
-  values: { allowedAppPaths: "a,b", strict: true },
+  values: { kvMount: "kv", strict: true },
 };
 
 const settingsStep = (
@@ -59,7 +59,7 @@ const plugin = (
 });
 
 const FIELDS = [
-  { key: "allowedAppPaths", type: "string" },
+  { key: "kvMount", type: "string" },
   { key: "strict", type: "boolean" },
   { key: "token", type: "secret" },
   { key: "editor", type: "custom" },
@@ -112,7 +112,7 @@ function fakeCore(
         status === 200
           ? {
               id: match[1],
-              values: options.values ?? { allowedAppPaths: "a", strict: true },
+              values: options.values ?? { kvMount: "secret", strict: true },
             }
           : { error: "Forbidden" },
       );
@@ -121,7 +121,7 @@ function fakeCore(
       status: 200,
       body: {
         id: match[1],
-        values: { allowedAppPaths: "a,b", strict: true, token: { set: true } },
+        values: { kvMount: "kv", strict: true, token: { set: true } },
       },
     };
     return json(answer.status, answer.body);
@@ -204,15 +204,15 @@ describe("settings steps on the page (f-b1307b00)", () => {
     expect(box.querySelector("[data-settings-target]")!.textContent).toContain(
       "openbao-secrets",
     );
-    const changed = box.querySelector('[data-settings-row="allowedAppPaths"]')!;
+    const changed = box.querySelector('[data-settings-row="kvMount"]')!;
     expect(changed.querySelector("[data-settings-type]")!.textContent).toBe(
       "string",
     );
     expect(changed.querySelector("[data-settings-now]")!.textContent).toBe(
-      '"a"',
+      '"secret"',
     );
     expect(changed.querySelector("[data-settings-asked]")!.textContent).toBe(
-      '"a,b"',
+      '"kv"',
     );
     const same = box.querySelector('[data-settings-row="strict"]')!;
     expect(same.getAttribute("data-same")).toBe("true");
@@ -289,7 +289,7 @@ describe("settings steps on the page (f-b1307b00)", () => {
       expect(dialog.textContent).toContain(
         "Apply these settings to OpenBao Secrets?",
       );
-      expect(dialog.textContent).toContain('"a"\n→ "a,b"');
+      expect(dialog.textContent).toContain('"secret"\n→ "kv"');
       expect(dialog.textContent).toContain(locales.settingsStep.asYou);
       await pick(locales.settingsStep.apply);
       await waitFor(() => expect(posts).toHaveLength(2));
@@ -298,12 +298,12 @@ describe("settings steps on the page (f-b1307b00)", () => {
         body: {
           revision: 1,
           settingsHash: "h".repeat(64),
-          before: { allowedAppPaths: "a", strict: true },
+          before: { kvMount: "secret", strict: true },
         },
       });
       const put = core.calls.find((call) => call.method === "PUT")!;
       expect(put.path).toBe("/plugins/openbao-secrets/settings/admin");
-      expect(put.body).toEqual({ allowedAppPaths: "a,b", strict: true });
+      expect(put.body).toEqual({ kvMount: "kv", strict: true });
       // The run opens, then the browser writes, then it reports.
       expect(log.filter((line) => !line.startsWith("core GET"))).toEqual([
         "post /steps/1/settings",
@@ -317,7 +317,7 @@ describe("settings steps on the page (f-b1307b00)", () => {
           outcome: "done",
           status: 200,
           // Only the step's keys: never the plugin's other fields.
-          after: { allowedAppPaths: "a,b", strict: true },
+          after: { kvMount: "kv", strict: true },
           errors: null,
           error: null,
         },
@@ -336,7 +336,7 @@ describe("settings steps on the page (f-b1307b00)", () => {
         status: 400,
         body: {
           error: "Some settings were rejected",
-          errors: { allowedAppPaths: "must be a list of paths" },
+          errors: { kvMount: "must be a mount name" },
         },
       }),
     });
@@ -354,7 +354,7 @@ describe("settings steps on the page (f-b1307b00)", () => {
       outcome: "failed",
       status: 400,
       after: null,
-      errors: { allowedAppPaths: "must be a list of paths" },
+      errors: { kvMount: "must be a mount name" },
       error: "HTTP 400: Some settings were rejected",
     });
   });
@@ -454,11 +454,11 @@ describe("settings steps on the page (f-b1307b00)", () => {
     const result: SettingsResult = {
       plugin: "openbao-secrets",
       scope: "admin",
-      keys: ["allowedAppPaths", "strict"],
+      keys: ["kvMount", "strict"],
       asked: SPEC.values,
-      before: { allowedAppPaths: "a" },
+      before: { kvMount: "secret" },
       after: null,
-      errors: { allowedAppPaths: "must be a list of paths" },
+      errors: { kvMount: "must be a mount name" },
       status: 400,
       manual: false,
     };
@@ -492,9 +492,8 @@ describe("settings steps on the page (f-b1307b00)", () => {
       "HTTP 400: Some settings were rejected",
     );
     expect(
-      failed.querySelector('[data-settings-error="allowedAppPaths"]')!
-        .textContent,
-    ).toBe("allowedAppPaths: must be a list of paths");
+      failed.querySelector('[data-settings-error="kvMount"]')!.textContent,
+    ).toBe("kvMount: must be a mount name");
   });
 
   for (const [what, core, code, words] of [
@@ -649,8 +648,8 @@ describe("settings steps on the page (f-b1307b00)", () => {
       "Plugins › openbao-secrets › Settings",
     );
     expect(
-      box.querySelector('[data-settings-row="allowedAppPaths"]')!.textContent,
-    ).toContain('"a,b"');
+      box.querySelector('[data-settings-row="kvMount"]')!.textContent,
+    ).toContain('"kv"');
     fireEvent.click(box.querySelector("[data-settings-open-plugins]")!);
     expect(app.shellCalls).toContainEqual(
       expect.objectContaining({
@@ -672,7 +671,7 @@ describe("settings steps on the page (f-b1307b00)", () => {
     const result: SettingsResult = {
       plugin: "openbao-secrets",
       scope: "admin",
-      keys: ["allowedAppPaths", "strict"],
+      keys: ["kvMount", "strict"],
       asked: SPEC.values,
       before: null,
       after: null,
@@ -707,7 +706,7 @@ describe("settings steps on the page (f-b1307b00)", () => {
   });
 
   it("asks how an Apply that did not report back went", async () => {
-    fakeCore({ values: { allowedAppPaths: "a,b", strict: true } });
+    fakeCore({ values: { kvMount: "kv", strict: true } });
     const { client } = await open(
       makeRunbook(
         [
@@ -745,8 +744,149 @@ describe("settings steps on the page (f-b1307b00)", () => {
       expect(client.post).toHaveBeenCalledWith("/steps/1/settings/end", {
         runId: 31,
         outcome: "done",
-        after: { allowedAppPaths: "a,b", strict: true },
+        after: { kvMount: "kv", strict: true },
       }),
     );
+  });
+});
+
+describe("list edits on the page (1.4.29, T-058)", () => {
+  const LIST_FIELDS = [
+    { key: "allowedAppPaths", type: "json" },
+    { key: "roles", type: "multiselect" },
+    { key: "kvMount", type: "string" },
+  ];
+  const listPlugin = [plugin("openbao-secrets", LIST_FIELDS)];
+  const EDIT = {
+    values: {
+      allowedAppPaths: { $add: ["x/wyatt-pc"], $remove: ["old/wyatt-pc"] },
+    },
+  };
+  const lines = (row: Element, what: string) =>
+    [...row.querySelectorAll(`[data-settings-${what}]`)].map(
+      (line) => line.textContent,
+    );
+  const diffDone = (id: number) =>
+    waitFor(() =>
+      expect(card(id).querySelector("[data-settings-kept]")).toBeTruthy(),
+    );
+
+  it("shows only the items added and removed, the others as a count, and all with Show all", async () => {
+    fakeCore({
+      plugins: listPlugin,
+      values: {
+        allowedAppPaths: ["a/wyatt-pc", "old/wyatt-pc", "b/wyatt-pc"],
+      },
+    });
+    await open(
+      makeRunbook([settingsStep({ id: 1 }, EDIT)], { title: "Paths" }),
+    );
+    await diffDone(1);
+    const row = card(1).querySelector('[data-settings-row="allowedAppPaths"]')!;
+    expect(lines(row, "added")).toEqual(["+ x/wyatt-pc"]);
+    expect(lines(row, "removed")).toEqual(["- old/wyatt-pc"]);
+    expect(row.querySelector("[data-settings-kept]")!.textContent).toBe(
+      "2 other items do not change",
+    );
+    // The rest of the list is not shown until the person asks.
+    expect(row.textContent).not.toContain("a/wyatt-pc");
+    expect(row.querySelector("[data-settings-now]")).toBeNull();
+    const all = row.querySelector(
+      "[data-settings-show-all]",
+    ) as HTMLButtonElement;
+    expect(all.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(all);
+    expect(all.getAttribute("aria-expanded")).toBe("true");
+    expect(
+      JSON.parse(row.querySelector("[data-settings-now]")!.textContent!),
+    ).toEqual(["a/wyatt-pc", "old/wyatt-pc", "b/wyatt-pc"]);
+    expect(
+      JSON.parse(row.querySelector("[data-settings-asked]")!.textContent!),
+    ).toEqual(["a/wyatt-pc", "b/wyatt-pc", "x/wyatt-pc"]);
+  });
+
+  it("shows a whole list asked as its change too", async () => {
+    fakeCore({
+      plugins: listPlugin,
+      values: { roles: ["read", "write"] },
+    });
+    await open(
+      makeRunbook(
+        [settingsStep({ id: 1 }, { values: { roles: ["read", "admin"] } })],
+        { title: "Paths" },
+      ),
+    );
+    await diffDone(1);
+    const row = card(1).querySelector('[data-settings-row="roles"]')!;
+    expect(lines(row, "added")).toEqual(["+ admin"]);
+    expect(lines(row, "removed")).toEqual(["- write"]);
+    expect(row.querySelector("[data-settings-kept]")!.textContent).toBe(
+      "1 other item does not change",
+    );
+  });
+
+  it("reads the list again at Apply and writes it with the edit merged in", async () => {
+    const values: Record<string, unknown> = {
+      allowedAppPaths: ["a/wyatt-pc", "old/wyatt-pc"],
+    };
+    const core = fakeCore({
+      plugins: listPlugin,
+      values,
+      put: (body) => ({
+        status: 200,
+        body: { id: "openbao-secrets", values: body },
+      }),
+    });
+    const { posts, post } = server();
+    await open(
+      makeRunbook([settingsStep({ id: 1 }, EDIT)], { title: "Paths" }),
+      post,
+    );
+    await diffDone(1);
+    // Someone adds an item after the card read the list.
+    values.allowedAppPaths = ["a/wyatt-pc", "old/wyatt-pc", "c/wyatt-pc"];
+    fireEvent.click(apply(1));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog.textContent).toContain("+ x/wyatt-pc");
+    expect(dialog.textContent).toContain("- old/wyatt-pc");
+    await pick(locales.settingsStep.apply);
+    await waitFor(() => expect(posts).toHaveLength(2));
+    const put = core.calls.find((call) => call.method === "PUT")!;
+    expect(put.body).toEqual({
+      allowedAppPaths: ["a/wyatt-pc", "c/wyatt-pc", "x/wyatt-pc"],
+    });
+    expect(posts[0].body).toMatchObject({
+      before: {
+        allowedAppPaths: ["a/wyatt-pc", "old/wyatt-pc", "c/wyatt-pc"],
+      },
+    });
+    expect(posts[1].body).toMatchObject({
+      outcome: "done",
+      after: { allowedAppPaths: ["a/wyatt-pc", "c/wyatt-pc", "x/wyatt-pc"] },
+    });
+  });
+
+  it("refuses a list edit on a string field, and on a json field that is not a list now", async () => {
+    fakeCore({
+      plugins: listPlugin,
+      values: { allowedAppPaths: { not: "a list" }, kvMount: "kv" },
+    });
+    await open(
+      makeRunbook(
+        [
+          settingsStep({ id: 1 }, { values: { kvMount: { $add: ["x"] } } }),
+          settingsStep({ id: 2, title: "Second" }, EDIT),
+        ],
+        { title: "Paths" },
+      ),
+    );
+    for (const id of [1, 2]) {
+      await waitFor(() =>
+        expect(
+          card(id).querySelector('[data-settings-refused="not-a-list"]'),
+        ).toBeTruthy(),
+      );
+      expect(apply(id).disabled).toBe(true);
+    }
   });
 });

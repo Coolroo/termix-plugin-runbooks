@@ -13,6 +13,7 @@ import { formatTime } from "../ui/format";
 import { OutcomeButtons } from "../ui/ui";
 import {
   hiddenKeysOf,
+  isListEdit,
   maskKeys,
   pickKeys,
   redactedSet,
@@ -20,6 +21,7 @@ import {
   settingsRefusal,
   settingsRows,
   type CoreRead,
+  type ListDiff,
   type SettingsRefusal,
   type SettingsRow,
 } from "../../shared/settings";
@@ -70,6 +72,52 @@ export function refusalText(
   });
 }
 
+/** A list item in one line: a string as itself, anything else as JSON. */
+export function itemText(item: unknown): string {
+  return typeof item === "string" ? item : JSON.stringify(item);
+}
+
+/**
+ * A list change (1.4.29): one line "+ item" per added item and "- item"
+ * per removed item, then how many other items do not change. It takes
+ * `t`, as the confirm before Apply shows it outside the plugin's tree.
+ */
+export function ListDiffLines({ t, diff }: { t: Translate; diff: ListDiff }) {
+  const empty = !diff.added.length && !diff.removed.length;
+  return (
+    <div className="flex flex-col font-mono text-xs" data-settings-diff>
+      {diff.added.map((item, index) => (
+        <span
+          key={`a${index}`}
+          className="break-all text-emerald-600 dark:text-emerald-400"
+          data-settings-added
+        >
+          + {itemText(item)}
+        </span>
+      ))}
+      {diff.removed.map((item, index) => (
+        <span
+          key={`r${index}`}
+          className="break-all text-destructive"
+          data-settings-removed
+        >
+          - {itemText(item)}
+        </span>
+      ))}
+      {empty && (
+        <span className="font-sans text-muted-foreground" data-settings-order>
+          {t("settingsStep.diff.order")}
+        </span>
+      )}
+      {diff.kept !== null && diff.kept > 0 && (
+        <span className="font-sans text-muted-foreground" data-settings-kept>
+          {t("settingsStep.diff.kept", { count: diff.kept })}
+        </span>
+      )}
+    </div>
+  );
+}
+
 /** One value in a row: full length, as text, never as HTML. */
 function Value({ text, muted = false }: { text: string; muted?: boolean }) {
   return (
@@ -87,7 +135,8 @@ function Value({ text, muted = false }: { text: string; muted?: boolean }) {
 /**
  * The rows of a settings step: each key with its field type, the value now
  * and the value asked, or "same". `rows` without a read (by hand) show the
- * value asked only.
+ * value asked only. A list change (1.4.29) shows only the items added and
+ * removed, with "Show all" for the whole lists.
  */
 export function SettingsRows({
   rows,
@@ -97,6 +146,14 @@ export function SettingsRows({
   withNow: boolean;
 }) {
   const { t } = useTranslation();
+  /** The keys whose whole lists the person opened. */
+  const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set());
+  const toggle = (key: string) =>
+    setOpen((was) => {
+      const next = new Set(was);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
   return (
     <ul className="flex flex-col gap-1" data-settings-rows>
       {rows.map((row) => (
@@ -113,11 +170,42 @@ export function SettingsRows({
                 {row.type}
               </span>
             )}
+            {row.diff && (
+              <ListBadge tone="muted" data-settings-list-edit>
+                {t(
+                  isListEdit(row.asked)
+                    ? "settingsStep.diff.edit"
+                    : "settingsStep.diff.replace",
+                )}
+              </ListBadge>
+            )}
             {row.same && (
               <ListBadge tone="muted">{t("settingsStep.same")}</ListBadge>
             )}
+            {row.diff && row.read && !row.same && (
+              <Button
+                size="xs"
+                variant="ghost"
+                aria-expanded={open.has(row.key)}
+                onClick={() => toggle(row.key)}
+                data-settings-show-all
+              >
+                {t(
+                  open.has(row.key)
+                    ? "settingsStep.diff.hide"
+                    : "settingsStep.diff.showAll",
+                )}
+              </Button>
+            )}
           </p>
-          {withNow && !row.same ? (
+          {row.diff && !row.same && (
+            <div className="mt-1">
+              <ListDiffLines t={t} diff={row.diff} />
+            </div>
+          )}
+          {row.diff &&
+          !(withNow && open.has(row.key) && !row.same) ? null : withNow &&
+            !row.same ? (
             <div className="mt-1 grid grid-cols-[auto_1fr] gap-x-2 gap-y-1 text-xs">
               <span className="text-muted-foreground">
                 {t("settingsStep.now")}
@@ -132,7 +220,14 @@ export function SettingsRows({
                 {t("settingsStep.asked")}
               </span>
               <span data-settings-asked>
-                <Value text={askedText(t, row)} muted={row.type === "secret"} />
+                <Value
+                  text={
+                    row.diff && row.next !== undefined
+                      ? valueText(t, row.next)
+                      : askedText(t, row)
+                  }
+                  muted={row.type === "secret"}
+                />
               </span>
             </div>
           ) : (

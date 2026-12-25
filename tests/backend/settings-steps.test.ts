@@ -24,7 +24,7 @@ const ALLOW = {
   body: "The agent reads its secret from this path.",
   settings: {
     plugin: "openbao-secrets",
-    values: { allowedAppPaths: "paseo/apps/{{app}}/wyatt-pc", strict: true },
+    values: { allowedAppPaths: ["{{app}}/wyatt-pc"], strict: true },
   },
 };
 
@@ -52,7 +52,7 @@ function end(s: TestServer, step: Shown, body: Record<string, unknown>) {
 async function applyOk(s: TestServer, runbookId: number, index: number) {
   const step = await stepOf(s, runbookId, index);
   const opened = await open(s, step, {
-    before: { allowedAppPaths: "old" },
+    before: { allowedAppPaths: ["old/wyatt-pc"] },
   });
   expect(opened.status, JSON.stringify(opened.body)).toBe(200);
   const ended = await end(s, step, {
@@ -73,11 +73,11 @@ describe("settings steps: what an agent writes", () => {
     expect(runbook.steps[0].settings).toEqual({
       plugin: "openbao-secrets",
       scope: "admin",
-      values: { allowedAppPaths: "paseo/apps/{{app}}/wyatt-pc", strict: true },
+      values: { allowedAppPaths: ["{{app}}/wyatt-pc"], strict: true },
     });
     const step = await stepOf(s, runbook.id, 0);
     expect(step.resolvedSettings).toEqual({
-      allowedAppPaths: "paseo/apps/beszel-agent/wyatt-pc",
+      allowedAppPaths: ["beszel-agent/wyatt-pc"],
       strict: true,
     });
     expect(step.settingsHash).toMatch(/^[0-9a-f]{64}$/);
@@ -93,9 +93,7 @@ describe("settings steps: what an agent writes", () => {
     const step = await stepOf(s, runbook.id, 0);
     expect(step.missing).toEqual(["app"]);
     expect(step.settingsHash).toBeNull();
-    expect(step.resolvedSettings.allowedAppPaths).toBe(
-      "paseo/apps/{{app}}/wyatt-pc",
-    );
+    expect(step.resolvedSettings.allowedAppPaths).toEqual(["{{app}}/wyatt-pc"]);
     const opened = await open(s, step);
     expect(opened.status).toBe(409);
     expect(opened.body.code).toBe("missing-values");
@@ -185,6 +183,21 @@ describe("settings steps: what an agent writes", () => {
       "more than 16 KB",
       { plugin: "ssh", values: { big: "x".repeat(17 * 1024) } },
       /16 KB/,
+    ],
+    [
+      "a list edit whose $add is not a list",
+      { plugin: "ssh", values: { paths: { $add: "a/b" } } },
+      /paths\.\$add must be a list/,
+    ],
+    [
+      "a list edit that adds and removes nothing",
+      { plugin: "ssh", values: { paths: { $add: [], $remove: [] } } },
+      /at least one item/,
+    ],
+    [
+      "a list edit with another key",
+      { plugin: "ssh", values: { paths: { $add: ["a"], keep: true } } },
+      /only "\$add" and "\$remove", not "keep"/,
     ],
   ];
   for (const [what, settings, message] of bad) {
@@ -340,7 +353,7 @@ describe("settings steps: Apply", () => {
     });
     const step = await stepOf(s, runbook.id, 0);
     const opened = await open(s, step, {
-      before: { allowedAppPaths: "paseo/apps/other/wyatt-pc", strict: true },
+      before: { allowedAppPaths: ["other/wyatt-pc"], strict: true },
     });
     expect(opened.status, JSON.stringify(opened.body)).toBe(200);
     expect(opened.body.run).toMatchObject({
@@ -354,10 +367,10 @@ describe("settings steps: Apply", () => {
         scope: "admin",
         keys: ["allowedAppPaths", "strict"],
         asked: {
-          allowedAppPaths: "paseo/apps/beszel-agent/wyatt-pc",
+          allowedAppPaths: ["beszel-agent/wyatt-pc"],
           strict: true,
         },
-        before: { allowedAppPaths: "paseo/apps/other/wyatt-pc", strict: true },
+        before: { allowedAppPaths: ["other/wyatt-pc"], strict: true },
         after: null,
         manual: false,
       },
@@ -369,7 +382,7 @@ describe("settings steps: Apply", () => {
       outcome: "done",
       status: 200,
       after: {
-        allowedAppPaths: "paseo/apps/beszel-agent/wyatt-pc",
+        allowedAppPaths: ["beszel-agent/wyatt-pc"],
         strict: true,
       },
     });
@@ -378,7 +391,8 @@ describe("settings steps: Apply", () => {
     expect(done.status).toBe("done");
     expect(done.runs[0]).toMatchObject({ status: "done", mode: "settings" });
     expect(done.runs[0].stdout).toBe(
-      'openbao-secrets admin allowedAppPaths: "paseo/apps/other/wyatt-pc" -> "paseo/apps/beszel-agent/wyatt-pc"\n' +
+      // A list says only what changes (1.4.29).
+      'openbao-secrets admin allowedAppPaths: + "beszel-agent/wyatt-pc", - "other/wyatt-pc"\n' +
         "openbao-secrets admin strict: true -> true\n",
     );
     const agent = await s.agent("GET", `/runbooks/${runbook.id}`, token);
@@ -386,8 +400,8 @@ describe("settings steps: Apply", () => {
     expect(run.stdout).toBe(done.runs[0].stdout);
     expect(run.settings).toMatchObject({
       plugin: "openbao-secrets",
-      before: { allowedAppPaths: "paseo/apps/other/wyatt-pc" },
-      after: { allowedAppPaths: "paseo/apps/beszel-agent/wyatt-pc" },
+      before: { allowedAppPaths: ["other/wyatt-pc"] },
+      after: { allowedAppPaths: ["beszel-agent/wyatt-pc"] },
       status: 200,
     });
     expect(auditText(s)).toContain("runbooks_step_settings");
@@ -398,13 +412,15 @@ describe("settings steps: Apply", () => {
       values: { app: "x" },
     });
     const step = await stepOf(s, runbook.id, 0);
-    const opened = await open(s, step, { before: { allowedAppPaths: "a" } });
+    const opened = await open(s, step, {
+      before: { allowedAppPaths: ["a/wyatt-pc"] },
+    });
     const ended = await end(s, step, {
       runId: opened.body.run.id,
       outcome: "failed",
       status: 400,
       errors: {
-        allowedAppPaths: "must be a list of paths",
+        allowedAppPaths: "must be a list of app paths",
         other: "not ours",
       },
       error: "HTTP 400: Some settings were rejected",
@@ -415,10 +431,10 @@ describe("settings steps: Apply", () => {
     expect(failed.runs[0].error).toBe("HTTP 400: Some settings were rejected");
     // Only the step's keys are kept.
     expect(failed.runs[0].settings.errors).toEqual({
-      allowedAppPaths: "must be a list of paths",
+      allowedAppPaths: "must be a list of app paths",
     });
     expect(failed.runs[0].stdout).toContain(
-      'allowedAppPaths: "a" -> "paseo/apps/x/wyatt-pc" not set: must be a list of paths',
+      'allowedAppPaths: + "x/wyatt-pc", - "a/wyatt-pc" not set: must be a list of app paths',
     );
     // Trying again asks first: the step ran.
     const again = await open(s, await stepOf(s, runbook.id, 0));
@@ -449,9 +465,9 @@ describe("settings steps: Apply", () => {
     expect(revision.body.code).toBe("stale");
     const fresh = await open(s, await stepOf(s, runbook.id, 0));
     expect(fresh.status, JSON.stringify(fresh.body)).toBe(200);
-    expect(fresh.body.run.settings.asked.allowedAppPaths).toBe(
-      "paseo/apps/two/wyatt-pc",
-    );
+    expect(fresh.body.run.settings.asked.allowedAppPaths).toEqual([
+      "two/wyatt-pc",
+    ]);
   });
 
   it("asks before the same request again from another step in 24 hours", async () => {
@@ -495,10 +511,7 @@ describe("settings steps: Apply", () => {
       settings: {
         plugin: "openbao-secrets",
         values: {
-          allowedAppPaths: [
-            "paseo/apps/{{app}}/wyatt-pc",
-            "paseo/apps/{{app}}/home-server",
-          ],
+          allowedAppPaths: ["{{app}}/wyatt-pc", "{{app}}/home-server"],
         },
       },
     };
@@ -506,10 +519,7 @@ describe("settings steps: Apply", () => {
       values: { app: "beszel-agent" },
     });
     const step = await stepOf(s, runbook.id, 0);
-    const paths = [
-      "paseo/apps/beszel-agent/wyatt-pc",
-      "paseo/apps/beszel-agent/home-server",
-    ];
+    const paths = ["beszel-agent/wyatt-pc", "beszel-agent/home-server"];
     expect(step.resolvedSettings).toEqual({ allowedAppPaths: paths });
     // Through Termix's prompt: the check, then the run with core's answer.
     const checked = await open(s, step, { check: true });
@@ -663,7 +673,7 @@ describe("settings steps: Apply", () => {
     const step = await stepOf(s, runbook.id, 0);
     const opened = await open(s, step, {
       manual: true,
-      before: { allowedAppPaths: "ignored" },
+      before: { allowedAppPaths: ["ignored"] },
     });
     expect(opened.status, JSON.stringify(opened.body)).toBe(200);
     expect(opened.body.run).toMatchObject({
@@ -671,7 +681,7 @@ describe("settings steps: Apply", () => {
       settings: { manual: true, before: null, after: null },
     });
     expect(opened.body.run.stdout).toBe(
-      'openbao-secrets admin allowedAppPaths: set by hand to "paseo/apps/x/wyatt-pc"\n' +
+      'openbao-secrets admin allowedAppPaths: set by hand to ["x/wyatt-pc"]\n' +
         "openbao-secrets admin strict: set by hand to true\n",
     );
     expect((await stepOf(s, runbook.id, 0)).status).toBe("done");
@@ -752,7 +762,7 @@ describe("settings steps: Apply", () => {
       after: {},
       status: 200,
     });
-    expect(JSON.stringify(agent.body)).not.toContain("paseo/apps/x");
+    expect(JSON.stringify(agent.body)).not.toContain("x/wyatt-pc");
   });
 
   it("lets a when rule read its output", async () => {
@@ -763,7 +773,7 @@ describe("settings steps: Apply", () => {
           title: "Only after the path changed",
           when: {
             step: 1,
-            output: { type: "contains", text: '-> "paseo/apps/x/wyatt-pc"' },
+            output: { type: "contains", text: '+ "x/wyatt-pc"' },
           },
         },
       ],
@@ -791,5 +801,109 @@ describe("settings steps: a runbook made with them", () => {
       true,
       false,
     ]);
+  });
+});
+
+describe("settings steps: list edits (1.4.29, T-058)", () => {
+  const EDIT = {
+    title: "Allow one more app path",
+    settings: {
+      plugin: "openbao-secrets",
+      values: {
+        allowedAppPaths: {
+          $add: ["{{app}}/wyatt-pc"],
+          $remove: ["old/wyatt-pc"],
+        },
+      },
+    },
+  };
+
+  it("stores a list edit and fills {{name}} in its items", async () => {
+    const { s, runbook } = await setupRunbook([EDIT], {
+      values: { app: "beszel-agent" },
+    });
+    expect(runbook.steps[0].settings.values).toEqual(EDIT.settings.values);
+    const step = await stepOf(s, runbook.id, 0);
+    expect(step.resolvedSettings).toEqual({
+      allowedAppPaths: {
+        $add: ["beszel-agent/wyatt-pc"],
+        $remove: ["old/wyatt-pc"],
+      },
+    });
+    expect(step.missing).toEqual([]);
+  });
+
+  it("keeps the edit as asked and the whole lists before and after, and says only the change", async () => {
+    const { s, token, runbook } = await setupRunbook([EDIT], {
+      values: { app: "x" },
+    });
+    const step = await stepOf(s, runbook.id, 0);
+    const before = ["a/wyatt-pc", "old/wyatt-pc", "b/wyatt-pc"];
+    const after = ["a/wyatt-pc", "b/wyatt-pc", "x/wyatt-pc"];
+    const opened = await open(s, step, { before: { allowedAppPaths: before } });
+    expect(opened.status, JSON.stringify(opened.body)).toBe(200);
+    const ended = await end(s, step, {
+      runId: opened.body.run.id,
+      outcome: "done",
+      status: 200,
+      after: { allowedAppPaths: after },
+    });
+    expect(ended.status, JSON.stringify(ended.body)).toBe(200);
+    const run = ended.body.steps[0].runs[0];
+    expect(run.settings).toMatchObject({
+      asked: {
+        allowedAppPaths: { $add: ["x/wyatt-pc"], $remove: ["old/wyatt-pc"] },
+      },
+      before: { allowedAppPaths: before },
+      after: { allowedAppPaths: after },
+    });
+    expect(run.stdout).toBe(
+      'openbao-secrets admin allowedAppPaths: + "x/wyatt-pc", - "old/wyatt-pc" (2 others kept)\n',
+    );
+    const agent = await s.agent("GET", `/runbooks/${runbook.id}`, token);
+    expect(agent.body.steps[0].runs[0].stdout).toBe(run.stdout);
+  });
+
+  it("says the change from the edit when Termix's prompt merged it (no before)", async () => {
+    const { s, runbook } = await setupRunbook([EDIT], {
+      values: { app: "x" },
+    });
+    const step = await stepOf(s, runbook.id, 0);
+    const opened = await open(s, step);
+    const ended = await end(s, step, {
+      runId: opened.body.run.id,
+      outcome: "done",
+      status: null,
+      after: { allowedAppPaths: ["a/wyatt-pc", "x/wyatt-pc"] },
+    });
+    expect(ended.body.steps[0].runs[0].stdout).toBe(
+      'openbao-secrets admin allowedAppPaths: + "x/wyatt-pc", - "old/wyatt-pc" (1 other kept)\n',
+    );
+  });
+
+  it("says the items set by hand, and the items not set when refused", async () => {
+    const { s, runbook } = await setupRunbook([EDIT, EDIT], {
+      values: { app: "x" },
+    });
+    const first = await stepOf(s, runbook.id, 0);
+    const byHand = await open(s, first, { manual: true });
+    expect(byHand.body.run.stdout).toBe(
+      'openbao-secrets admin allowedAppPaths: set by hand: + "x/wyatt-pc", - "old/wyatt-pc"\n',
+    );
+    const second = await stepOf(s, runbook.id, 1);
+    const opened = await open(s, second, {
+      before: { allowedAppPaths: ["old/wyatt-pc"] },
+      confirmRepeat: true,
+    });
+    expect(opened.status, JSON.stringify(opened.body)).toBe(200);
+    const ended = await end(s, second, {
+      runId: opened.body.run.id,
+      outcome: "failed",
+      status: 400,
+      errors: { allowedAppPaths: "must be a list of app paths" },
+    });
+    expect(ended.body.steps[1].runs[0].stdout).toBe(
+      'openbao-secrets admin allowedAppPaths: + "x/wyatt-pc", - "old/wyatt-pc" not set: must be a list of app paths\n',
+    );
   });
 });

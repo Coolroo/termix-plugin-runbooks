@@ -43,6 +43,7 @@ import { consoleOpener, vmDetails } from "../vms/vm-prompts";
 import {
   coreSettings,
   NOT_ALLOWED_NOW,
+  promptTakesListEdits,
   settingsPrompt,
   type CoreWrite,
   type PromptNote,
@@ -51,10 +52,15 @@ import {
 import { settingsDetails } from "../settings/settings-prompts";
 import {
   hiddenKeysOf,
+  isListEdit,
   maskKeys,
+  mergedValues,
   pickKeys,
+  promptRequest,
   SETTINGS_CHANGED_EVENT,
+  settingsRefusal,
   type CoreRead,
+  type JsonValue,
 } from "../../shared/settings";
 
 /** Core's Plugins screen: a singleton tab of the shell. */
@@ -328,7 +334,11 @@ export function useStepActions(
    */
   const promptFlags = useRef(new Map<number, Flags>());
 
-  const core = coreSettings(app.fetch, settingsPrompt(app));
+  const core = coreSettings(
+    app.fetch,
+    settingsPrompt(app),
+    promptTakesListEdits(app),
+  );
 
   const secretAttempt = useSecretAttempt(kit);
   const openConsole = consoleOpener(app, t);
@@ -630,22 +640,42 @@ export function useStepActions(
     settingsRead: (step) =>
       core.read(step.settings!.plugin, step.settings!.scope),
 
-    settingsApply: (step, read: CoreRead) =>
+    settingsApply: (step, shown: CoreRead) =>
       void withBusy(async () => {
         const spec = step.settings!;
-        const values = step.resolvedSettings!;
-        const keys = Object.keys(values);
+        const asked = step.resolvedSettings!;
+        const keys = Object.keys(asked);
         // Secret or custom fields: their values are never sent to Runbooks.
-        const hiddenKeys = hiddenKeysOf(values, read);
+        const hiddenKeys = hiddenKeysOf(asked, shown);
         const ok = await confirm({
           title: t("settingsStep.confirmTitle", {
-            name: read.plugin?.name ?? spec.plugin,
+            name: shown.plugin?.name ?? spec.plugin,
           }),
-          description: settingsDetails(t, step, read),
+          description: settingsDetails(t, step, shown),
           confirmLabel: t("settingsStep.apply"),
           destructive: false,
         });
         if (!ok) return;
+        // A list edit (1.4.29) merges into the list as it is at the click:
+        // read again, as someone may have changed it since the card read.
+        let read = shown;
+        let values: Record<string, JsonValue> | null = asked;
+        if (Object.values(asked).some(isListEdit)) {
+          try {
+            read = await core.read(spec.plugin, spec.scope);
+          } catch {
+            toast.error(t("settingsStep.notApplied"));
+            return;
+          }
+          values = settingsRefusal(asked, read)
+            ? null
+            : mergedValues(asked, read);
+          if (!values) {
+            toast.error(t("settingsStep.notApplied"));
+            await load();
+            return;
+          }
+        }
         const run = await openSettings(step, {
           before: maskKeys(pickKeys(read.values, keys), hiddenKeys),
           ...(hiddenKeys.length ? { hiddenKeys } : {}),
@@ -697,6 +727,7 @@ export function useStepActions(
         const values = step.resolvedSettings!;
         const keys = Object.keys(values);
         const hiddenKeys = hiddenKeysOf(values, read);
+        // A list edit goes to core as `edits` (1.4.29): core merges it.
         // The gates first, so a no there never reaches core's prompt.
         const flags = await checkSettings(
           step,
@@ -710,7 +741,7 @@ export function useStepActions(
           result = await core.request({
             plugin: spec.plugin,
             scope: spec.scope,
-            values,
+            ...promptRequest(values),
             reason: t("settingsStep.prompt.reason", {
               runbook: runbook?.title ?? "",
               step: stepLabel(step),

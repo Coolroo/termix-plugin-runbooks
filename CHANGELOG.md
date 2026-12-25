@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.4.29
+
+### Added
+
+- **A settings step can add or remove single items in a list setting, and the card shows only what changes** (termix T-058; the owner, 2026-12-25: "they should be able to add individual rules, and it shouldn't show the rest, just what's changed"). Before, a step sent the whole list, so the card showed two full lists, and a step could remove an item that someone added after the agent wrote it.
+  - A value in `settings.values` may be a list edit, `{ "$add": [...], "$remove": [...] }`: it adds each item that is not in the list and removes each one that is. Either part may be left out, not both. `{{name}}` fills inside the items. Items compare as JSON with their keys in order, so object items work too. A whole list still replaces the list.
+  - A list edit works on `list` and `multiselect` fields, and on a `json` field that holds a list now. The card refuses it on any other field, with Apply off.
+  - For a list, the card shows one line `+ item` for each item added and `- item` for each item removed, then "N other items do not change"; **Show all** shows the whole list now and after. A whole list asked shows its change the same way. The confirm before Apply shows the same lines.
+  - **Apply** reads the list again at the click, merges the edit and writes the whole list, so an item added since the card read it stays.
+  - Through Termix's prompt (another plugin's settings, from a frame), the page cannot read the list, so Termix merges it: Runbooks sends the edit as `edits` only to a core that says it takes them (`app.settingsChangeFeatures.listEdits`). On an older Termix the card says that list edits need a newer Termix, with Apply off. The core part is an upstream Termix pull request.
+  - The run lines for agents say only the change, such as `openbao-secrets admin allowedAppPaths: + "a/b", - "c/d" (12 others kept)`, also for a whole list when the list before is known. The run's `settings` keeps the edit as `asked`, and the whole lists as `before` and `after`.
+  - The agent help (MCP and docs/agent-api.md) and docs/index.md describe list edits, with an example.
+
+### Changed
+
+- **The OpenBao Secrets `allowedAppPaths` examples are lists** (termix T-057). Secrets 1.0.8 keeps that setting as a JSON list, and Termix refuses a string there. The code comment and the tests that used a string for it now use a list, or Secrets' string field `kvMount`.
+
 ## 1.4.28
 
 ### Changed

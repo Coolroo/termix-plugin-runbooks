@@ -1,6 +1,7 @@
 /**
  * What the question before a settings step's Apply shows (1.4.15): the
  * plugin and scope, each change as the card shows it, and who writes it.
+ * A list change shows only its items added and removed (1.4.29).
  */
 
 import type { ReactNode } from "react";
@@ -11,7 +12,7 @@ import {
 } from "../../shared/settings";
 import type { Translate } from "../../shared/step-kinds";
 import type { Step } from "../api-types";
-import { askedText, nowText } from "./SettingsStepBody";
+import { askedText, ListDiffLines, nowText } from "./SettingsStepBody";
 
 export function settingsDetails(
   t: Translate,
@@ -34,6 +35,8 @@ export function settingsDetails(
             <span className="font-mono font-semibold">{row.key}</span>
             {row.same ? (
               ` · ${t("settingsStep.same")}`
+            ) : row.diff ? (
+              <ListDiffLines t={t} diff={row.diff} />
             ) : (
               <pre className="m-0 font-mono whitespace-pre-wrap break-all">
                 {`${nowText(t, row)}\n→ ${askedText(t, row)}`}

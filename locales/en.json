@@ -312,6 +312,15 @@
     "secretSet": "set",
     "secretNotSet": "not set",
     "secretAsked": "(hidden: secret fields are set in the plugin's own screen)",
+    "diff": {
+      "edit": "add or remove items",
+      "replace": "whole list",
+      "showAll": "Show all",
+      "hide": "Show only the change",
+      "kept_one": "1 other item does not change",
+      "kept_other": "{{count}} other items do not change",
+      "order": "Only the order of the items changes."
+    },
     "apply": "Apply",
     "confirmTitle": "Apply these settings to {{name}}?",
     "repeatTitle": "The same settings were applied in the last 24 hours. Apply them again?",
@@ -324,7 +333,9 @@
       "role": "Your Termix role cannot change this plugin's settings (admin.plugins.manage).",
       "read-failed": "Termix did not give this plugin's settings now (HTTP {{status}}).",
       "unknown-key": "{{plugin}} has no {{scope}} setting {{key}}.",
-      "secret-field": "{{key}} is a {{type}} field, which may hold a secret: set it in the plugin's own settings screen."
+      "secret-field": "{{key}} is a {{type}} field, which may hold a secret: set it in the plugin's own settings screen.",
+      "not-a-list": "{{key}} is a {{type}} field that does not hold a list now. A step can add or remove single items only in a list.",
+      "needs-list-edits": "This step adds or removes single items in {{key}}. This Termix cannot do that through its settings prompt: list edits need a newer Termix. Update Termix, or ask the agent to give the whole list."
     },
     "refusedHint": "Apply is off. Skip the step or mark it failed, and ask the agent to amend it.",
     "byHand": {
