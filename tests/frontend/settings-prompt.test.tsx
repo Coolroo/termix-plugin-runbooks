@@ -164,6 +164,8 @@ async function open(
   step: Step,
   prompt: ((request: unknown) => Promise<unknown>) | null,
   post?: (url: string, body?: unknown) => Promise<unknown>,
+  /** app.settingsChangeFeatures, as a core with list edits has it. */
+  features?: unknown,
 ) {
   const client = fakeApi({
     list: [makeSummary({ title: "Paths" })],
@@ -175,6 +177,11 @@ async function open(
     (
       rendered.app as { requestSettingsChange?: unknown }
     ).requestSettingsChange = prompt;
+  }
+  if (features !== undefined) {
+    (
+      rendered.app as { settingsChangeFeatures?: unknown }
+    ).settingsChangeFeatures = features;
   }
   rendered.renderTab("runbooks", { isVisible: true });
   fireEvent.click(await waitFor(() => listRow("Paths")));
@@ -468,5 +475,115 @@ describe("settings steps through Termix's prompt (T-050)", () => {
     expect(prompt).not.toHaveBeenCalled();
     expect(posts[0].body).not.toHaveProperty("check");
     expect(paths).toContain("PUT /plugins/runbooks/settings/admin");
+  });
+});
+
+describe("list edits through Termix's prompt (1.4.29, T-058)", () => {
+  const EDIT = {
+    values: {
+      allowedAppPaths: { $add: ["x/wyatt-pc"], $remove: ["old/wyatt-pc"] },
+      strict: true,
+    },
+  };
+
+  it("sends the list edit as edits, for core to merge, and the other values as values", async () => {
+    frameCore();
+    const step = settingsStep({ id: 1 }, EDIT);
+    const { posts, post } = server(step);
+    const prompt = vi.fn(async () => ({
+      ok: true,
+      values: { allowedAppPaths: ["a/wyatt-pc", "x/wyatt-pc"], strict: true },
+    }));
+    await open(step, prompt, post, { listEdits: true });
+    await promptReady(1);
+    const row = card(1).querySelector('[data-settings-row="allowedAppPaths"]')!;
+    // Without the list now, the card shows what the edit adds and removes.
+    expect(
+      [...row.querySelectorAll("[data-settings-added]")].map(
+        (line) => line.textContent,
+      ),
+    ).toEqual(["+ x/wyatt-pc"]);
+    expect(
+      [...row.querySelectorAll("[data-settings-removed]")].map(
+        (line) => line.textContent,
+      ),
+    ).toEqual(["- old/wyatt-pc"]);
+    expect(row.querySelector("[data-settings-kept]")).toBeNull();
+    expect(row.querySelector("[data-settings-show-all]")).toBeNull();
+
+    fireEvent.click(apply(1));
+    await waitFor(() => expect(posts).toHaveLength(3));
+    expect(prompt).toHaveBeenCalledWith(
+      expect.objectContaining({
+        plugin: "openbao-secrets",
+        scope: "admin",
+        values: { strict: true },
+        edits: {
+          allowedAppPaths: { add: ["x/wyatt-pc"], remove: ["old/wyatt-pc"] },
+        },
+      }),
+    );
+    expect(posts[2].body).toMatchObject({
+      outcome: "done",
+      after: {
+        allowedAppPaths: ["a/wyatt-pc", "x/wyatt-pc"],
+        strict: true,
+      },
+    });
+  });
+
+  it("leaves values out when the step has only list edits", async () => {
+    frameCore();
+    const step = settingsStep(
+      { id: 1 },
+      { values: { allowedAppPaths: { $add: ["x/wyatt-pc"] } } },
+    );
+    const { posts, post } = server(step);
+    const prompt = vi.fn(async () => ({
+      ok: true,
+      values: { allowedAppPaths: ["x/wyatt-pc"] },
+    }));
+    await open(step, prompt, post, { listEdits: true });
+    await promptReady(1);
+    fireEvent.click(apply(1));
+    await waitFor(() => expect(posts).toHaveLength(3));
+    const request = (prompt.mock.calls[0] as unknown[])[0] as Record<
+      string,
+      unknown
+    >;
+    expect(request).not.toHaveProperty("values");
+    expect(request.edits).toEqual({ allowedAppPaths: { add: ["x/wyatt-pc"] } });
+  });
+
+  it("says list edits need a newer Termix, with Apply off, on a core without them", async () => {
+    frameCore();
+    const step = settingsStep({ id: 1 }, EDIT);
+    const prompt = vi.fn();
+    await open(step, prompt);
+    const refused = await waitFor(() => {
+      const found = card(1).querySelector(
+        '[data-settings-refused="needs-list-edits"]',
+      );
+      expect(found).toBeTruthy();
+      return found!;
+    });
+    expect(refused.textContent).toContain("list edits need a newer Termix");
+    expect(apply(1).disabled).toBe(true);
+    expect(prompt).not.toHaveBeenCalled();
+  });
+
+  it("refuses a list edit on a field that is not a list", async () => {
+    frameCore();
+    const step = settingsStep(
+      { id: 1 },
+      { values: { strict: { $add: [true] } } },
+    );
+    await open(step, vi.fn(), undefined, { listEdits: true });
+    await waitFor(() =>
+      expect(
+        card(1).querySelector('[data-settings-refused="not-a-list"]'),
+      ).toBeTruthy(),
+    );
+    expect(apply(1).disabled).toBe(true);
   });
 });

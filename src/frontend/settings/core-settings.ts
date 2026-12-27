@@ -20,6 +20,11 @@
  * (app.requestSettingsChange, Termix 26.12.2; 1.4.23): core shows each
  * value now and the new value and saves them as the person. On a core
  * without that call, the person sets the values by hand.
+ *
+ * A list edit (1.4.29) needs the list now. Where the page reads it, the
+ * page merges the edit and writes the whole list. Through Termix's prompt
+ * the page cannot read it, so core merges: only a core that says it takes
+ * list edits (app.settingsChangeFeatures.listEdits) gets one.
  */
 
 import type { TermixApp } from "@termix-ssh/plugin-sdk/frontend";
@@ -58,7 +63,14 @@ export interface CoreWrite {
 export interface SettingsChangeRequest {
   plugin: string;
   scope: SettingsScope;
-  values: Record<string, unknown>;
+  /** Whole values. Left out when the request has only list edits. */
+  values?: Record<string, unknown>;
+  /**
+   * List edits (1.4.29), on a core whose app.settingsChangeFeatures has
+   * listEdits: core reads the list now, adds the items that are not
+   * there, removes the ones that are, and saves the list.
+   */
+  edits?: Record<string, { add?: unknown[]; remove?: unknown[] }>;
   /** Why, in this plugin's words: core's prompt shows it. */
   reason?: string;
 }
@@ -93,6 +105,20 @@ export function settingsPrompt(app: object): RequestSettingsChange | null {
           request,
         ) as Promise<SettingsChangeResult>
     : null;
+}
+
+/**
+ * Whether this core's prompt takes list edits (1.4.29): core says so in
+ * app.settingsChangeFeatures, so the page does not guess from a version.
+ */
+export function promptTakesListEdits(app: object): boolean {
+  const features = (app as { settingsChangeFeatures?: unknown })
+    .settingsChangeFeatures;
+  return Boolean(
+    features &&
+    typeof features === "object" &&
+    (features as { listEdits?: unknown }).listEdits === true,
+  );
 }
 
 /** Core's words when a frame asks without a recent click in it. */
@@ -142,6 +168,8 @@ export const page = {
 export function coreSettings(
   fetch: TermixApp["fetch"],
   prompt: RequestSettingsChange | null = null,
+  /** Termix's prompt takes list edits (promptTakesListEdits). */
+  listEdits = false,
 ): CoreSettings {
   /** One request to core: its status and JSON body, or CoreUnreachable. */
   async function call(
@@ -218,6 +246,7 @@ export function coreSettings(
           values: null,
           status: 0,
           viaPrompt: true,
+          listEdits,
         };
       }
       const read = await call(settingsPath(plugin, scope));

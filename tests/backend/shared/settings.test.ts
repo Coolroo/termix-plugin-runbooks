@@ -130,6 +130,8 @@ describe("the card's read of core", () => {
         now: "a",
         read: true,
         asked: "a,b",
+        next: "a,b",
+        diff: null,
         same: false,
       },
       {
@@ -138,6 +140,8 @@ describe("the card's read of core", () => {
         now: true,
         read: true,
         asked: true,
+        next: true,
+        diff: null,
         same: true,
       },
     ]);
@@ -252,10 +256,10 @@ describe("a settings run's lines for agents", () => {
   const base: SettingsResult = {
     plugin: "openbao-secrets",
     scope: "admin",
-    keys: ["allowedAppPaths", "on"],
-    asked: { allowedAppPaths: "a,b", on: true },
-    before: { allowedAppPaths: "a" },
-    after: { allowedAppPaths: "a,b", on: true },
+    keys: ["kvMount", "on"],
+    asked: { kvMount: "kv", on: true },
+    before: { kvMount: "secret" },
+    after: { kvMount: "kv", on: true },
     errors: null,
     status: 200,
     manual: false,
@@ -263,7 +267,7 @@ describe("a settings run's lines for agents", () => {
 
   it("say each key before and after", () => {
     expect(settingsOutput(base)).toBe(
-      'openbao-secrets admin allowedAppPaths: "a" -> "a,b"\n' +
+      'openbao-secrets admin kvMount: "secret" -> "kv"\n' +
         "openbao-secrets admin on: (not set) -> true\n",
     );
   });
@@ -271,7 +275,7 @@ describe("a settings run's lines for agents", () => {
   it("never say a secret or custom field's value", () => {
     const hidden = { ...base, hiddenKeys: ["on"] };
     expect(settingsOutput(hidden)).toBe(
-      'openbao-secrets admin allowedAppPaths: "a" -> "a,b"\n' +
+      'openbao-secrets admin kvMount: "secret" -> "kv"\n' +
         "openbao-secrets admin on: [secret field] set\n",
     );
     expect(
@@ -292,16 +296,16 @@ describe("a settings run's lines for agents", () => {
         ...base,
         after: null,
         status: 400,
-        errors: { allowedAppPaths: "bad path" },
+        errors: { kvMount: "bad mount" },
       }),
     ).toBe(
-      'openbao-secrets admin allowedAppPaths: "a" -> "a,b" not set: bad path\n' +
+      'openbao-secrets admin kvMount: "secret" -> "kv" not set: bad mount\n' +
         "openbao-secrets admin on: (not set) -> true not set\n",
     );
     expect(
       settingsOutput({ ...base, before: null, after: null, manual: true }),
     ).toBe(
-      'openbao-secrets admin allowedAppPaths: set by hand to "a,b"\n' +
+      'openbao-secrets admin kvMount: set by hand to "kv"\n' +
         "openbao-secrets admin on: set by hand to true\n",
     );
   });

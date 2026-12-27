@@ -45,7 +45,7 @@ Read the [docs](docs/index.md) to set it up and use it.
 - Step colors an admin sets for everyone, and each person for themselves
 - Recovery steps: a way back in a striped box that is never the next step, runs only after the person arms it, and reads as not needed once a sub-step fixed the failure
 - A bar under the runbook that names the next step and goes to it (or press N), and a rail of the steps near you on the right edge, even in a runbook of 80 steps
-- Settings steps: values an agent asks for in a plugin's settings, shown beside the values now; Apply writes them from your browser, with your own Termix role, or through Termix's own prompt for another plugin (Termix 26.12.2)
+- Settings steps: values an agent asks for in a plugin's settings, shown beside the values now; Apply writes them from your browser, with your own Termix role, or through Termix's own prompt for another plugin (Termix 26.12.2); a step can add or remove single items in a list setting, and the card shows only the items that change
 
 <br />
 

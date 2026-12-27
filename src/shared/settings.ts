@@ -38,8 +38,158 @@ export type JsonValue =
 export interface SettingsSpec {
   plugin: string;
   scope: SettingsScope;
-  /** Key to value; strings may hold {{name}}. */
+  /**
+   * Key to value; strings may hold {{name}}. A value may be a list edit
+   * (1.4.29), `{ "$add": [...], "$remove": [...] }`, instead of the whole
+   * list.
+   */
   values: Record<string, JsonValue>;
+}
+
+/**
+ * A list edit (1.4.29): add the items that are not in the list, remove
+ * the ones that are. Either part may be left out, not both. Items compare
+ * as JSON with their keys in order, so object items work too.
+ */
+export interface ListEdit {
+  $add?: JsonValue[];
+  $remove?: JsonValue[];
+}
+
+const EDIT_KEYS = ["$add", "$remove"] as const;
+
+/** Whether a value is a list edit: an object with "$add" or "$remove". */
+export function isListEdit(value: unknown): value is ListEdit {
+  return (
+    isPlainObject(value) &&
+    EDIT_KEYS.some((key) => Object.prototype.hasOwnProperty.call(value, key))
+  );
+}
+
+/** What is wrong with a list edit at `path`, or null. */
+function listEditProblem(edit: object, path: string) {
+  const value = edit as Record<string, unknown>;
+  const other = Object.keys(value).find(
+    (key) => !(EDIT_KEYS as readonly string[]).includes(key),
+  );
+  if (other !== undefined) {
+    return `${path} is a list edit, which has only "$add" and "$remove", not "${other.slice(0, 70)}"`;
+  }
+  let items = 0;
+  for (const key of EDIT_KEYS) {
+    if (!(key in value)) continue;
+    if (!Array.isArray(value[key])) return `${path}.${key} must be a list`;
+    items += (value[key] as unknown[]).length;
+  }
+  return items === 0
+    ? `${path} must add or remove at least one item ("$add" or "$remove")`
+    : null;
+}
+
+/** Field types whose value is a list, which a list edit may change. */
+const LIST_TYPES = new Set(["list", "multiselect", "json"]);
+
+/** Whether a field of this type may take a list edit. */
+export function isListType(type: string | null | undefined): boolean {
+  return Boolean(type && LIST_TYPES.has(type));
+}
+
+/**
+ * A value now as a list: itself, an empty list when not set, and a
+ * `list` field's text (saved while it was a textarea) as its lines. Null:
+ * it is not a list.
+ */
+export function listItems(
+  value: unknown,
+  type?: string | null,
+): JsonValue[] | null {
+  if (Array.isArray(value)) return value as JsonValue[];
+  if (value === undefined || value === null) return [];
+  if (typeof value === "string" && type === "list") {
+    return value
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line !== "");
+  }
+  return null;
+}
+
+/** The list after an edit: new items at the end, in order, once each. */
+export function applyListEdit(items: JsonValue[], edit: ListEdit): JsonValue[] {
+  const removed = new Set((edit.$remove ?? []).map(stableJson));
+  const out = items.filter((item) => !removed.has(stableJson(item)));
+  const there = new Set(out.map(stableJson));
+  for (const item of edit.$add ?? []) {
+    const key = stableJson(item);
+    if (removed.has(key) || there.has(key)) continue;
+    there.add(key);
+    out.push(item);
+  }
+  return out;
+}
+
+/**
+ * What a list change does: the items added and removed, and how many
+ * others stay. `kept` is null when the list now is not known.
+ */
+export interface ListDiff {
+  added: JsonValue[];
+  removed: JsonValue[];
+  kept: number | null;
+}
+
+/** The change from one list to another. */
+export function listDiff(before: JsonValue[], after: JsonValue[]): ListDiff {
+  const was = new Set(before.map(stableJson));
+  const will = new Set(after.map(stableJson));
+  const once = (items: JsonValue[], skip: Set<string>) => {
+    const seen = new Set<string>();
+    return items.filter((item) => {
+      const key = stableJson(item);
+      if (skip.has(key) || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  };
+  return {
+    added: once(after, was),
+    removed: once(before, will),
+    kept: after.filter((item) => was.has(stableJson(item))).length,
+  };
+}
+
+/**
+ * A list edit's change when the list now is not known (Termix's prompt
+ * reads it, or the person sets it by hand): what it adds and removes.
+ * With the list after (as core answered), the items it now has besides
+ * the added ones.
+ */
+export function editDiff(edit: ListEdit, after?: JsonValue[] | null): ListDiff {
+  const added = edit.$add ?? [];
+  const keys = new Set(added.map(stableJson));
+  return {
+    added,
+    removed: edit.$remove ?? [],
+    kept: after
+      ? after.filter((item) => !keys.has(stableJson(item))).length
+      : null,
+  };
+}
+
+/**
+ * A list change in one line, as the run's lines say it:
+ * `+ "a/b", - "c/d" (12 others kept)`.
+ */
+export function diffLine(diff: ListDiff): string {
+  const parts = [
+    ...diff.added.map((item) => `+ ${JSON.stringify(item)}`),
+    ...diff.removed.map((item) => `- ${JSON.stringify(item)}`),
+  ];
+  const kept =
+    diff.kept === null || diff.kept === 0
+      ? ""
+      : ` (${diff.kept} ${diff.kept === 1 ? "other" : "others"} kept)`;
+  return parts.length ? `${parts.join(", ")}${kept}` : `no change${kept}`;
 }
 
 /**
@@ -171,7 +321,11 @@ export function parseSettings(raw: unknown): SettingsSpec {
         `settings.values: "${key.slice(0, 70)}" is not a settings key: ${SETTINGS_KEY.source}`,
       );
     }
-    const problem = jsonProblem(values[key], `settings.values.${key}`);
+    const value = values[key];
+    const path = `settings.values.${key}`;
+    const problem =
+      (isListEdit(value) && listEditProblem(value, path)) ||
+      jsonProblem(value, path);
     if (problem) fail(problem);
   }
   const spec: SettingsSpec = {
@@ -304,9 +458,35 @@ export function settingsCommand(
 }
 
 /**
+ * The change to a list in one line, or null when the key is not a list
+ * change: a list edit, or a list replaced while the list before is known
+ * (1.4.29). `after` is the list as core answered, when it did.
+ */
+function listChange(
+  asked: JsonValue | undefined,
+  before: unknown,
+  after: unknown,
+): string | null {
+  const was = Array.isArray(before) ? (before as JsonValue[]) : null;
+  const now = Array.isArray(after) ? (after as JsonValue[]) : null;
+  if (isListEdit(asked)) {
+    if (was) {
+      return diffLine(listDiff(was, now ?? applyListEdit(was, asked)));
+    }
+    return diffLine(editDiff(asked, now));
+  }
+  if (Array.isArray(asked) && was) {
+    return diffLine(listDiff(was, now ?? asked));
+  }
+  return null;
+}
+
+/**
  * A settings run's output for agents: one plain line per key, such as
- * `openbao-secrets admin allowedAppPaths: "a" -> "a,b"`. By hand, the
- * value asked; refused, core's words for the key.
+ * `openbao-secrets admin allowedAppPaths: ["a"] -> ["a","b"]`, and for a
+ * list change only what changes (1.4.29), such as
+ * `openbao-secrets admin allowedAppPaths: + "a/b", - "c/d" (12 others kept)`.
+ * By hand, the value asked; refused, core's words for the key.
  */
 export function settingsOutput(result: SettingsResult): string {
   const lines = result.keys.map((key) => {
@@ -322,13 +502,29 @@ export function settingsOutput(result: SettingsResult): string {
       return `${head} ${HIDDEN_FIELD} ${how}`;
     }
     const asked = result.asked[key];
-    if (result.manual) return `${head} set by hand to ${showValue(asked)}`;
-    const before = result.before ? showValue(result.before[key]) : "?";
-    if (result.after && !result.errors) {
-      return `${head} ${before} -> ${showValue(result.after[key])}`;
+    const was = result.before
+      ? (listItems(result.before[key]) ?? result.before[key])
+      : undefined;
+    const done = Boolean(result.after && !result.errors);
+    if (result.manual) {
+      const change = listChange(asked, undefined, undefined);
+      return change
+        ? `${head} set by hand: ${change}`
+        : `${head} set by hand to ${showValue(asked)}`;
     }
     const why = result.errors?.[key];
-    return `${head} ${before} -> ${showValue(asked)} not set${why ? `: ${why}` : ""}`;
+    const notSet = ` not set${why ? `: ${why}` : ""}`;
+    const change = listChange(
+      asked,
+      was,
+      done ? listItems(result.after![key]) : undefined,
+    );
+    if (change) return `${head} ${change}${done ? "" : notSet}`;
+    const before = result.before ? showValue(result.before[key]) : "?";
+    if (done) {
+      return `${head} ${before} -> ${showValue(result.after![key])}`;
+    }
+    return `${head} ${before} -> ${showValue(asked)}${notSet}`;
   });
   return `${lines.join("\n")}\n`;
 }
@@ -363,6 +559,12 @@ export interface CoreRead {
    * on the person's role.
    */
   viaPrompt?: boolean;
+  /**
+   * Termix's prompt takes list edits and merges them itself (1.4.29: core
+   * says so with app.settingsChangeFeatures.listEdits). Without it, a step
+   * with a list edit cannot go through the prompt.
+   */
+  listEdits?: boolean;
 }
 
 /**
@@ -377,7 +579,9 @@ export type SettingsRefusal =
   | { code: "role" }
   | { code: "read-failed"; status: number }
   | { code: "unknown-key"; key: string }
-  | { code: "secret-field"; key: string; type: string };
+  | { code: "secret-field"; key: string; type: string }
+  | { code: "not-a-list"; key: string; type: string }
+  | { code: "needs-list-edits"; key: string };
 
 /** Field types a step never writes: they may hold a secret. */
 const SECRET_TYPES = new Set(["secret", "custom"]);
@@ -417,6 +621,16 @@ export interface SettingsRow {
   /** Whether the card read the value now. */
   read: boolean;
   asked: JsonValue;
+  /**
+   * The value Apply writes: the value asked, or for a list edit the list
+   * now with the edit (1.4.29). Undefined when the list now is not known.
+   */
+  next: JsonValue | undefined;
+  /**
+   * A list change, shown as its items added and removed (1.4.29): a list
+   * edit, or a list replaced while the list now is known. Null otherwise.
+   */
+  diff: ListDiff | null;
   /** The value now is the value asked. */
   same: boolean;
 }
@@ -428,18 +642,83 @@ export function settingsRows(
 ): SettingsRow[] {
   return Object.entries(asked).map(([key, value]) => {
     const field = read?.fields.find((each) => each.key === key);
+    const type = field?.type ?? null;
     const known = Boolean(read?.values);
     const now = known ? read!.values![key] : undefined;
+    const items = known ? listItems(now, type) : null;
+    let next: JsonValue | undefined = value;
+    let diff: ListDiff | null = null;
+    if (isListEdit(value)) {
+      next = items ? applyListEdit(items, value) : undefined;
+      diff = items ? listDiff(items, next as JsonValue[]) : editDiff(value);
+    } else if (Array.isArray(value) && items && isListType(type)) {
+      diff = listDiff(items, value);
+    }
     return {
       key,
-      type: field?.type ?? null,
+      type,
       now,
       read: known,
       asked: value,
+      next,
+      diff,
       // A secret field's value now is never sent: it cannot be the same.
-      same: known && field?.type !== "secret" && sameValue(now, value),
+      same:
+        known &&
+        next !== undefined &&
+        type !== "secret" &&
+        sameValue(now ?? (isListEdit(value) ? [] : undefined), next),
     };
   });
+}
+
+/**
+ * The values Apply writes when the page reads the values now (1.4.29):
+ * each list edit merged into the list now; other values as asked. Null
+ * when a list edit's value now is not a list (the card refuses it).
+ */
+export function mergedValues(
+  asked: Record<string, JsonValue>,
+  read: Pick<CoreRead, "fields" | "values">,
+): Record<string, JsonValue> | null {
+  const out: Record<string, JsonValue> = {};
+  for (const [key, value] of Object.entries(asked)) {
+    if (!isListEdit(value)) {
+      out[key] = value;
+      continue;
+    }
+    const type = read.fields.find((field) => field.key === key)?.type;
+    const items = listItems(read.values?.[key], type);
+    if (!items) return null;
+    out[key] = applyListEdit(items, value);
+  }
+  return out;
+}
+
+/**
+ * The request Termix's prompt takes (1.4.29): whole values in `values`,
+ * list edits in `edits` as { add, remove }. Either may be left out.
+ */
+export function promptRequest(asked: Record<string, JsonValue>): {
+  values?: Record<string, JsonValue>;
+  edits?: Record<string, { add?: JsonValue[]; remove?: JsonValue[] }>;
+} {
+  const values: Record<string, JsonValue> = {};
+  const edits: Record<string, { add?: JsonValue[]; remove?: JsonValue[] }> = {};
+  for (const [key, value] of Object.entries(asked)) {
+    if (!isListEdit(value)) {
+      values[key] = value;
+      continue;
+    }
+    edits[key] = {
+      ...(value.$add ? { add: value.$add } : {}),
+      ...(value.$remove ? { remove: value.$remove } : {}),
+    };
+  }
+  return {
+    ...(Object.keys(values).length ? { values } : {}),
+    ...(Object.keys(edits).length ? { edits } : {}),
+  };
 }
 
 /** Why the card cannot apply now, or null: the first refusal found. */
@@ -455,11 +734,23 @@ export function settingsRefusal(
     if (read.status === 404) return { code: "not-installed" };
     if (!read.values) return { code: "read-failed", status: read.status };
   }
-  for (const key of Object.keys(asked)) {
+  for (const [key, value] of Object.entries(asked)) {
     const field = read.fields.find((each) => each.key === key);
     if (!field) return { code: "unknown-key", key };
     if (SECRET_TYPES.has(field.type)) {
       return { code: "secret-field", key, type: field.type };
+    }
+    if (!isListEdit(value)) continue;
+    // 1.4.29: only a list takes a list edit; a json field only when its
+    // value now is a list (through Termix's prompt, core checks that).
+    if (
+      !isListType(field.type) ||
+      (read.values && !listItems(read.values[key], field.type))
+    ) {
+      return { code: "not-a-list", key, type: field.type };
+    }
+    if (read.viaPrompt && !read.listEdits) {
+      return { code: "needs-list-edits", key };
     }
   }
   return null;
